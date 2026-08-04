@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View, Pressable, RefreshControl, useWindowDimensions, StyleSheet } from 'react-native';
 import Animated, {
   useAnimatedScrollHandler,
@@ -9,11 +9,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useRouter, useScrollToTop } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { Text } from '@/components/ui/Text';
+import { Badge } from '@/components/ui/Badge';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -22,7 +23,9 @@ import { HeroCarousel } from '@/components/commerce/HeroCarousel';
 import { CategoryTile } from '@/components/commerce/CategoryTile';
 import { DealOfTheDay } from '@/components/commerce/DealOfTheDay';
 import { RecentsRail } from '@/components/commerce/RecentsRail';
+import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
 import { useTheme } from '@/theme/ThemeProvider';
+import { enterUp } from '@/theme/transitions';
 import { useCollections } from '@/lib/shopify/hooks';
 import { useWelcomeDiscount } from '@/lib/promotions';
 import { isConfigured } from '@/lib/shopify/client';
@@ -46,9 +49,17 @@ export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
+  const tabBarSpace = useTabBarSpace();
   const [refreshing, setRefreshing] = useState(false);
 
   const scrollY = useSharedValue(0);
+
+  // Re-tapping the active tab scrolls back to the top. `TabBar` emits
+  // `tabPress` before it early-returns on an already-focused tab, which is the
+  // event this hook listens for.
+  const scrollRef = useRef<Animated.ScrollView>(null);
+  useScrollToTop(scrollRef);
+
   const { data: collections, isLoading, isError, error, refetch } = useCollections();
   const welcome = useWelcomeDiscount();
   const cartCount = useCart(selectCartCount);
@@ -118,9 +129,13 @@ export default function HomeScreen() {
       </Animated.View>
 
       <Animated.ScrollView
+        ref={scrollRef}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingTop: insets.top + theme.space.sm, paddingBottom: theme.space.xxl }}
+        contentContainerStyle={{
+          paddingTop: insets.top + theme.space.sm,
+          paddingBottom: tabBarSpace + theme.space.base,
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -214,7 +229,11 @@ export default function HomeScreen() {
                   ))
                 : collections
                     ?.slice(0, 8)
-                    .map((c) => <CategoryTile key={c.id} collection={c} size={tileSize} />)}
+                    .map((c, i) => (
+                      <Animated.View key={c.id} entering={enterUp(i)}>
+                        <CategoryTile collection={c} size={tileSize} />
+                      </Animated.View>
+                    ))}
             </View>
 
             {/* Today's spotlighted discount, rotates with the calendar date. */}
@@ -290,18 +309,7 @@ function IconButton({
       }}
     >
       <Ionicons name={icon} size={20} color={theme.colors.textPrimary} />
-      {badge && badge > 0 ? (
-        <View
-          style={[
-            styles.badge,
-            { backgroundColor: theme.colors.accent, borderColor: theme.colors.background },
-          ]}
-        >
-          <Text variant="overline" style={{ color: theme.colors.onAccent, fontSize: 9 }}>
-            {badge > 9 ? '9+' : badge}
-          </Text>
-        </View>
-      ) : null}
+      <Badge count={badge ?? 0} style={styles.badge} />
     </Pressable>
   );
 }
@@ -326,16 +334,6 @@ const styles = StyleSheet.create({
   },
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   trustStrip: { flexDirection: 'row' },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
+  // Positioning only — `Badge` owns its own size and ring.
+  badge: { top: -2, right: -2 },
 });

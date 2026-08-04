@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/ErrorState';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ProductCard } from '@/components/commerce/ProductCard';
+import { RecentsRail } from '@/components/commerce/RecentsRail';
+import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCart } from '@/store/cart';
 import { useWishlist } from '@/store/wishlist';
@@ -33,6 +35,7 @@ export default function CartScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const tabBarSpace = useTabBarSpace();
 
   const cart = useCart((s) => s.cart);
   const error = useCart((s) => s.error);
@@ -60,22 +63,30 @@ export default function CartScreen() {
   const currencyCode = cart?.cost.totalAmount.currencyCode ?? 'PKR';
 
   if (lines.length === 0) {
+    // Scrollable rather than a centred block: the recently-viewed rail turns a
+    // dead end into a way back into the catalogue, which is the whole job of
+    // an empty bag.
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: theme.colors.background,
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.background }}
+        contentContainerStyle={{
           paddingTop: insets.top,
+          paddingBottom: tabBarSpace + theme.space.base,
+          flexGrow: 1,
           justifyContent: 'center',
         }}
+        showsVerticalScrollIndicator={false}
       >
         <EmptyState
-          icon="bag-outline"
+          icon="bag-handle"
           title="Your bag is empty"
-          detail="Browse the catalogue and add something you like."
+          detail="Browse the catalogue and add something you like — cash on delivery is available on every order."
           action={{ label: 'Start shopping', onPress: () => router.push('/') }}
+          secondaryAction={{ label: 'View saved items', onPress: () => router.push('/wishlist') }}
         />
-      </View>
+
+        <RecentsRail title="Pick up where you left off" style={{ marginTop: theme.space.xxxl }} />
+      </ScrollView>
     );
   }
 
@@ -130,7 +141,8 @@ export default function CartScreen() {
         style={{
           paddingHorizontal: theme.layout.screenPadding,
           paddingTop: theme.space.base,
-          paddingBottom: insets.bottom + theme.space.md,
+          // Clears the floating tab bar, which hovers over this panel.
+          paddingBottom: tabBarSpace + theme.space.sm,
           borderTopWidth: 1,
           borderTopColor: theme.colors.border,
           backgroundColor: theme.colors.surfaceElevated,
@@ -269,7 +281,7 @@ function CartLineRow({ line }: { line: CartLine }) {
   };
 
   return (
-    <Animated.View layout={LinearTransition.springify()} exiting={FadeOut.duration(150)}>
+    <Animated.View layout={LinearTransition.duration(200)} exiting={FadeOut.duration(150)}>
       <Swipeable
         friction={1.6}
         rightThreshold={40}

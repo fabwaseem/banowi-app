@@ -202,3 +202,42 @@ export const SORT_OPTIONS: SortOption[] = [
 ];
 
 export const DEFAULT_SORT = SORT_OPTIONS[0]!;
+
+/**
+ * Shop-tab filters.
+ *
+ * These mirror what banowi.com actually exposes. The store's Search &
+ * Discovery config publishes exactly two facets — availability and price —
+ * which is what `collection.products.filters` returns, so the app offers the
+ * same two rather than inventing dimensions the website does not have.
+ *
+ * Category is the app's own addition and is scoped by collection, not by
+ * `product_type`: the catalogue's product types are unnormalised (both
+ * "Beauty & Personal Care" and "Beauty &amp; Personal Care" exist, as do five
+ * separate "Kitchen …" variants), so they would make a misleading facet.
+ * Collections are the curated taxonomy.
+ */
+export type ShopFilters = {
+  /** null means "every collection". */
+  collectionHandle: string | null;
+  inStockOnly: boolean;
+  /** Inclusive bounds in store currency. null means unbounded on that side. */
+  minPrice: number | null;
+  maxPrice: number | null;
+};
+
+export const EMPTY_FILTERS: ShopFilters = {
+  collectionHandle: null,
+  inStockOnly: false,
+  minPrice: null,
+  maxPrice: null,
+};
+
+/** How many facets are narrowing the results, for the "Filters (2)" pill. */
+export function activeFilterCount(f: ShopFilters): number {
+  return (
+    (f.collectionHandle ? 1 : 0) +
+    (f.inStockOnly ? 1 : 0) +
+    (f.minPrice != null || f.maxPrice != null ? 1 : 0)
+  );
+}

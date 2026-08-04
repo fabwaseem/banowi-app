@@ -17,6 +17,7 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 
 import { useTheme } from '@/theme/ThemeProvider';
+import { fontFor } from '@/theme/tokens';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -139,6 +140,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
               {
                 color: palette.fg,
                 fontSize: dims.fontSize,
+                // CTA labels are UI copy, so they stay in the body face.
+                fontFamily: fontFor('body', '600'),
+                fontWeight: 'normal',
                 marginLeft: leading ? theme.space.sm : 0,
                 marginRight: trailing ? theme.space.sm : 0,
               },

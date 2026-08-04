@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 
 import { Text } from '@/components/ui/Text';
+import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useThemePreference, type ThemePreference } from '@/theme/ThemeProvider';
 import { useWelcomeDiscount } from '@/lib/promotions';
@@ -24,6 +25,7 @@ const WHATSAPP_NUMBER = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP ?? '';
 export default function AccountScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const tabBarSpace = useTabBarSpace();
   const preference = useThemePreference((s) => s.preference);
   const setPreference = useThemePreference((s) => s.setPreference);
   const router = useRouter();
@@ -40,7 +42,10 @@ export default function AccountScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
-      contentContainerStyle={{ paddingTop: insets.top + theme.space.md, paddingBottom: theme.space.xxl }}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.space.md,
+        paddingBottom: tabBarSpace + theme.space.base,
+      }}
     >
       <Text variant="h1" style={{ paddingHorizontal: theme.layout.screenPadding }}>
         Account

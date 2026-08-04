@@ -141,19 +141,55 @@ export const radius = {
 } as const;
 
 /**
- * Platform default type. San Francisco and Roboto are already tuned for their
- * platforms and cost zero bytes and zero layout-shift — a bundled webfont would
- * make first paint worse, which matters more here than a bespoke typeface.
+ * Plus Jakarta Sans.
+ *
+ * This used to be the platform default on the argument that a bundled face
+ * costs bytes and risks a layout shift. The bytes are real (~250KB for four
+ * weights) but the shift is not: the splash screen is held until `useFonts`
+ * resolves in the root layout, so the first frame the shopper sees is already
+ * in the right face. San Francisco and Roboto are good typefaces and they are
+ * also what every other app on the phone uses — on a storefront, that is the
+ * difference between looking like a shop and looking like a template.
+ *
+ * Custom faces do not synthesise weights reliably (Android fakes bold by
+ * smearing the glyphs), so each weight is its own family and callers must go
+ * through `fontForWeight` rather than setting `fontWeight` directly.
  */
-const fontFamily = Platform.select({
-  ios: { regular: 'System', medium: 'System', semibold: 'System', bold: 'System' },
-  default: {
-    regular: 'sans-serif',
-    medium: 'sans-serif-medium',
-    semibold: 'sans-serif-medium',
-    bold: 'sans-serif',
+export const fontFamily = {
+  /** Outfit — headings and display numerals. */
+  display: {
+    regular: 'Outfit_400Regular',
+    medium: 'Outfit_500Medium',
+    semibold: 'Outfit_600SemiBold',
+    bold: 'Outfit_700Bold',
   },
-})!;
+  /** Manrope — body copy, labels and prices. */
+  body: {
+    regular: 'Manrope_400Regular',
+    medium: 'Manrope_500Medium',
+    semibold: 'Manrope_600SemiBold',
+    bold: 'Manrope_700Bold',
+  },
+} as const;
+
+export type FontRole = keyof typeof fontFamily;
+
+/** Resolves a role plus a weight from the type scale onto a loaded family. */
+export function fontFor(role: FontRole, weight: string | number | undefined): string {
+  const family = fontFamily[role];
+  switch (String(weight)) {
+    case '500':
+      return family.medium;
+    case '600':
+      return family.semibold;
+    case '700':
+    case '800':
+    case '900':
+      return family.bold;
+    default:
+      return family.regular;
+  }
+}
 
 export const typography = {
   display: { fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.6 },
@@ -169,6 +205,30 @@ export const typography = {
   price: { fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -0.2 },
   priceLarge: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.4 },
 } as const;
+
+/**
+ * Which face each variant is set in — Outfit for anything that acts as a
+ * heading, Manrope for anything that acts as copy. Kept out of `typography`
+ * itself because that object is spread straight into a `TextStyle`, and a
+ * stray non-style key there would be silently ignored on some renderers and
+ * warn on others.
+ *
+ * `priceLarge` is display on purpose: the hero price on a product page is
+ * doing the job of a headline, while inline `price` sits in running copy.
+ */
+export const typographyRole: Record<keyof typeof typography, FontRole> = {
+  display: 'display',
+  h1: 'display',
+  h2: 'display',
+  h3: 'display',
+  overline: 'display',
+  priceLarge: 'display',
+  body: 'body',
+  bodyMedium: 'body',
+  callout: 'body',
+  caption: 'body',
+  price: 'body',
+};
 
 /**
  * Elevation. iOS gets a soft shadow, Android gets native elevation — mixing the
@@ -201,9 +261,21 @@ export const motion = {
 export const layout = {
   screenPadding: space.base,
   cardGap: space.md,
-  tabBarHeight: 58,
   headerHeight: 52,
   touchTarget: 44,
+  /**
+   * Floating tab bar. It hovers over content rather than sitting in a docked
+   * strip, so `height + inset` is also the amount every tab screen has to pad
+   * its scroll content by — see `useTabBarSpace`.
+   */
+  /**
+   * `pillRadius` is `radius - (height - pillHeight) / 2`, which is the rule
+   * for concentric corners: an inner radius equal to the outer radius minus
+   * the gap between them keeps the two curves parallel. Matching them exactly
+   * (or leaving the pill fully rounded) is what makes nested rounded shapes
+   * look slightly off without it being obvious why.
+   */
+  tabBar: { height: 62, inset: 12, radius: 20, pillHeight: 46, pillRadius: 12 },
 } as const;
 
 /**

@@ -164,6 +164,10 @@ export const GET_COLLECTION = /* GraphQL */ `
     $after: String
     $sortKey: ProductCollectionSortKeys!
     $reverse: Boolean!
+    # Availability and price. Collection-scoped products take structured
+    # ProductFilter objects; the all-products path has no such argument and has
+    # to express the same intent as a query string instead.
+    $filters: [ProductFilter!]
   ) {
     collection(handle: $handle) {
       id
@@ -176,7 +180,13 @@ export const GET_COLLECTION = /* GraphQL */ `
         width
         height
       }
-      products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {
+      products(
+        first: $first
+        after: $after
+        sortKey: $sortKey
+        reverse: $reverse
+        filters: $filters
+      ) {
         nodes {
           ...ProductCard
         }

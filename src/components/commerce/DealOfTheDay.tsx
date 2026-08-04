@@ -9,6 +9,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { Text } from '@/components/ui/Text';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { useTheme } from '@/theme/ThemeProvider';
+import { enterUp } from '@/theme/transitions';
 import { useCollectionPreview } from '@/lib/shopify/hooks';
 import { formatMoney, discountPercent } from '@/lib/format';
 
@@ -16,11 +17,15 @@ import { formatMoney, discountPercent } from '@/lib/format';
  * One product from the deals collection, spotlighted for the day.
  *
  * The pick rotates deterministically with the calendar date, so everyone sees
- * the same deal all day and it changes overnight without any backend. Products
- * with a real compare-at discount are preferred; if the collection has none,
- * the section hides rather than dress up a full-price item as a deal.
+ * the same deal all day and it changes overnight without any backend. Only
+ * products with a real compare-at discount qualify; if none do, the section
+ * hides rather than dress up a full-price item as a deal.
+ *
+ * Sourced from `trending` rather than `deals-bundles`: that collection is
+ * currently empty on the live store, which meant this section silently never
+ * rendered. Point it back at a deals collection once one is actually curated.
  */
-export function DealOfTheDay({ handle = 'deals-bundles' }: { handle?: string }) {
+export function DealOfTheDay({ handle = 'trending' }: { handle?: string }) {
   const theme = useTheme();
   const router = useRouter();
   const { data } = useCollectionPreview(handle, 10);
@@ -66,7 +71,10 @@ export function DealOfTheDay({ handle = 'deals-bundles' }: { handle?: string }) 
     <View style={{ marginTop: theme.space.xxl }}>
       <SectionHeader title="Deal of the day" />
 
-      <Animated.View style={[{ marginHorizontal: theme.layout.screenPadding }, cardStyle]}>
+      <Animated.View
+        entering={enterUp()}
+        style={[{ marginHorizontal: theme.layout.screenPadding }, cardStyle]}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Deal of the day: ${deal.title}, ${formatMoney(price)}, ${pct}% off`}

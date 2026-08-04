@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/Text';
+import { Badge } from '@/components/ui/Badge';
 import { Price } from '@/components/ui/Price';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -262,15 +263,7 @@ export default function ProductScreen() {
           {gallery.length > 1 && (
             <View style={styles.dots}>
               {gallery.map((_, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: i === galleryIndex ? 18 : 6,
-                    height: 6,
-                    borderRadius: 3,
-                    backgroundColor: i === galleryIndex ? '#FFFFFF' : 'rgba(255,255,255,0.5)',
-                  }}
-                />
+                <GalleryDot key={i} active={i === galleryIndex} />
               ))}
             </View>
           )}
@@ -485,6 +478,17 @@ export default function ProductScreen() {
   );
 }
 
+/** Page dot that stretches into a bar for the current image. */
+function GalleryDot({ active }: { active: boolean }) {
+  const theme = useTheme();
+  const style = useAnimatedStyle(() => ({
+    width: withTiming(active ? 18 : 6, { duration: theme.motion.fast }),
+    opacity: withTiming(active ? 1 : 0.5, { duration: theme.motion.fast }),
+  }));
+
+  return <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' }, style]} />;
+}
+
 function CircleButton({
   icon,
   label,
@@ -516,18 +520,7 @@ function CircleButton({
       }}
     >
       <Ionicons name={icon} size={19} color={tint ?? theme.colors.textPrimary} />
-      {badge && badge > 0 ? (
-        <View
-          style={[
-            styles.badge,
-            { backgroundColor: theme.colors.accent, borderColor: theme.colors.background },
-          ]}
-        >
-          <Text variant="overline" style={{ color: theme.colors.onAccent, fontSize: 9 }}>
-            {badge > 9 ? '9+' : badge}
-          </Text>
-        </View>
-      ) : null}
+      <Badge count={badge ?? 0} style={styles.badge} />
     </Pressable>
   );
 }
@@ -565,16 +558,6 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   trustRow: { flexDirection: 'row' },
-  badge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
+  // Positioning only — `Badge` owns its own size and ring.
+  badge: { top: -2, right: -2 },
 });

@@ -16,6 +16,11 @@ type Props = {
   onEndReached?: () => void;
   ListHeaderComponent?: React.ReactElement | null;
   ListEmptyComponent?: React.ReactElement | null;
+  /**
+   * Extra bottom padding. Tab screens pass `useTabBarSpace()` so the last row
+   * clears the floating bar; pushed screens have no bar and pass nothing.
+   */
+  bottomInset?: number;
 };
 
 /**
@@ -32,6 +37,7 @@ export function ProductGrid({
   onEndReached,
   ListHeaderComponent,
   ListEmptyComponent,
+  bottomInset = 0,
 }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -85,7 +91,10 @@ export function ProductGrid({
       numColumns={COLUMNS}
       ListHeaderComponent={ListHeaderComponent}
       ListEmptyComponent={ListEmptyComponent}
-      contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: theme.space.xxl }}
+      contentContainerStyle={{
+        paddingHorizontal: gutter,
+        paddingBottom: theme.space.xxl + bottomInset,
+      }}
       ItemSeparatorComponent={() => <View style={{ height: theme.space.xl }} />}
       showsVerticalScrollIndicator={false}
       onEndReached={onEndReached}

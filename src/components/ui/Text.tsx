@@ -1,7 +1,7 @@
 import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native';
 
 import { useTheme } from '@/theme/ThemeProvider';
-import type { typography } from '@/theme/tokens';
+import { fontFor, typographyRole, type typography } from '@/theme/tokens';
 
 type Variant = keyof typeof typography;
 type Tone = 'primary' | 'secondary' | 'tertiary' | 'inverse' | 'accent' | 'danger' | 'success';
@@ -38,10 +38,24 @@ export function Text({
     success: theme.colors.success,
   }[tone];
 
+  const scale = theme.typography[variant];
+
   return (
     <RNText
       maxFontSizeMultiplier={maxScale}
-      style={[theme.typography[variant] as TextStyle, { color, textAlign: align }, style]}
+      style={[
+        scale as TextStyle,
+        {
+          // The weight lives in the family name, not in `fontWeight`. Leaving
+          // the numeric weight on as well makes Android synthesise a second
+          // layer of bolding on top of an already-bold face.
+          fontFamily: fontFor(typographyRole[variant], scale.fontWeight),
+          fontWeight: 'normal',
+          color,
+          textAlign: align,
+        },
+        style,
+      ]}
       {...rest}
     />
   );

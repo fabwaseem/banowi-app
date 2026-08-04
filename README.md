@@ -83,9 +83,10 @@ npx expo start --dev-client
 | Path | Contents |
 |------|----------|
 | `src/app/` | Routes (expo-router). `(tabs)/` is the tab bar; `product/`, `collection/` are pushed screens. |
-| `src/theme/` | Design tokens and the light/dark provider. Screens never use raw hex. |
-| `src/components/ui/` | Primitives: Button, Text, Price, Skeleton, ErrorState. |
-| `src/components/commerce/` | ProductCard, ProductGrid, ProductRail. |
+| `src/theme/` | Design tokens and the light/dark provider. Screens never use raw hex. Type is Outfit (headings) + Manrope (body), matching the storefront. |
+| `src/components/ui/` | Primitives: Button, Text, Price, Skeleton, SectionHeader, ErrorState/EmptyState. |
+| `src/components/commerce/` | ProductCard, ProductGrid, ProductRail, HeroCarousel, DealOfTheDay, RecentsRail. |
+| `src/components/navigation/` | The custom floating tab bar and `useTabBarSpace`. |
 | `src/lib/shopify/` | Client, GraphQL documents, typed API, React Query hooks. |
 | `src/lib/checkout.ts` | Checkout Kit lifecycle. |
 | `src/lib/promotions.ts` | App-exclusive welcome discount. |
@@ -108,7 +109,6 @@ npx expo start --dev-client
     it. `createCart` in `src/lib/shopify/api.ts` already accepts `attributes`.
 - **Customer accounts** — needs the Customer Account API and an OAuth redirect.
   The Account tab currently links to the website and WhatsApp instead.
-- **Wishlist** — storage key is reserved, no UI.
 - **Order tracking in-app** — currently opens the website.
 
 ## Commands

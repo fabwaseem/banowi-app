@@ -14,6 +14,7 @@ import type {
   Paginated,
   Product,
   ProductCardData,
+  ShopFilters,
   ShopifyUserError,
   SortOption,
 } from './types';
@@ -24,15 +25,72 @@ const EMPTY_PAGE = { hasNextPage: false, endCursor: null };
 
 /* ----------------------------------------------------------------- catalog */
 
+/**
+ * Collections that exist to group products for business logic, not to be
+ * browsed.
+ *
+ * `frontpage`/`all` are auto-created by Shopify and rarely curated.
+ * `bulk-buy-deals` backs the bulk-discount rule — a product is in it to become
+ * *eligible* for a deal, so surfacing it as a category advertises a shelf that
+ * was never meant to be a shelf.
+ *
+ * Filtered here rather than at each call site so one edit covers the home
+ * tiles, the search browse chips and the shop category chips at once.
+ */
+const HIDDEN_COLLECTION_HANDLES = new Set(['frontpage', 'all', 'bulk-buy-deals']);
+
 export async function fetchCollections(first = 24): Promise<Collection[]> {
   const data = await storefront<{ collections: Connection<Collection> }>(Q.GET_COLLECTIONS, {
     first,
   });
-  // Shopify auto-creates a "Home page" / "Frontpage" collection that merchants
-  // rarely curate; showing it alongside real categories looks like a bug.
-  return data.collections.nodes.filter(
-    (c) => c.handle !== 'frontpage' && c.handle !== 'all',
-  );
+  return data.collections.nodes.filter((c) => !HIDDEN_COLLECTION_HANDLES.has(c.handle));
+}
+
+/* --------------------------------------------------------------- filtering */
+
+/** Structured filters, for the collection-scoped path. */
+type ProductFilterInput =
+  | { available: boolean }
+  | { price: { min?: number; max?: number } };
+
+function toProductFilters(f: ShopFilters): ProductFilterInput[] {
+  const filters: ProductFilterInput[] = [];
+  if (f.inStockOnly) filters.push({ available: true });
+  if (f.minPrice != null || f.maxPrice != null) {
+    filters.push({
+      price: {
+        ...(f.minPrice != null ? { min: f.minPrice } : {}),
+        ...(f.maxPrice != null ? { max: f.maxPrice } : {}),
+      },
+    });
+  }
+  return filters;
+}
+
+/**
+ * The same intent as `toProductFilters`, encoded for `products(query:)`.
+ *
+ * The top-level products connection takes no `filters` argument, so the
+ * all-products path has to say it in Shopify's search syntax instead. Price is
+ * matched on `variants.price` because a product's price lives on its variants,
+ * not on the product.
+ *
+ * `searchTerm` is folded in so the same builder serves both the shop grid and
+ * a text search that wants to respect the active filters.
+ */
+export function buildProductQuery(f: ShopFilters, searchTerm?: string): string {
+  const clauses: string[] = [];
+
+  const term = searchTerm?.trim();
+  // Parenthesised: without it, Shopify's parser binds the trailing ANDs to the
+  // last word of a multi-word term and quietly widens the result set.
+  if (term) clauses.push(`(${term})`);
+
+  if (f.inStockOnly) clauses.push('available_for_sale:true');
+  if (f.minPrice != null) clauses.push(`variants.price:>=${f.minPrice}`);
+  if (f.maxPrice != null) clauses.push(`variants.price:<=${f.maxPrice}`);
+
+  return clauses.join(' AND ');
 }
 
 export async function fetchCollectionPreview(
@@ -53,8 +111,9 @@ export async function fetchCollection(args: {
   first?: number;
   after?: string | null;
   sort: SortOption;
+  filters?: ShopFilters;
 }): Promise<CollectionWithProducts> {
-  const { handle, first = 20, after = null, sort } = args;
+  const { handle, first = 20, after = null, sort, filters } = args;
 
   const data = await storefront<{
     collection: (Collection & { products: Connection<ProductCardData> }) | null;
@@ -64,6 +123,10 @@ export async function fetchCollection(args: {
     after,
     sortKey: sort.collectionSortKey,
     reverse: sort.reverse,
+    // An empty list is a no-op to Shopify — verified against the live store,
+    // `filters: []` and `filters: null` both return the full collection — so
+    // there is no need to special-case "no filters selected".
+    filters: filters ? toProductFilters(filters) : [],
   });
 
   if (!data.collection) {

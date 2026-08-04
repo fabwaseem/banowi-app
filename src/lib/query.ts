@@ -11,6 +11,7 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 
 import { storage } from './storage';
 import { ShopifyError } from './shopify/client';
+import type { ShopFilters } from './shopify/types';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,4 +52,10 @@ export const qk = {
   product: (handle: string) => ['product', handle] as const,
   recommendations: (productId: string) => ['recommendations', productId] as const,
   search: (query: string, sortId: string) => ['search', query, sortId] as const,
+  /**
+   * Every facet is part of the key, so changing one refetches rather than
+   * showing the previous filter's results under the new chips.
+   */
+  shop: (f: ShopFilters, sortId: string) =>
+    ['shop', f.collectionHandle, f.inStockOnly, f.minPrice, f.maxPrice, sortId] as const,
 } as const;
