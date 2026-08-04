@@ -1,11 +1,14 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { View, ScrollView, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Swipeable, {
+  SwipeDirection,
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -130,7 +133,7 @@ export default function CartScreen() {
             <CartLineRow key={line.id} line={line} />
           ))}
           <Text variant="caption" tone="tertiary" style={{ marginTop: theme.space.sm }}>
-            Swipe a row left to save it for later or remove it.
+            Swipe left to save for later, right to remove.
           </Text>
         </View>
 
@@ -247,6 +250,7 @@ function CartLineRow({ line }: { line: CartLine }) {
   const setQuantity = useCart((s) => s.setLineQuantity);
   const removeLine = useCart((s) => s.removeLine);
   const pending = useCart((s) => s.pendingLineIds.includes(line.id));
+  const swipeRef = useRef<SwipeableMethods>(null);
 
   const variantLabel = line.merchandise.selectedOptions
     .filter((o) => o.value !== 'Default Title')
@@ -284,26 +288,44 @@ function CartLineRow({ line }: { line: CartLine }) {
   return (
     <Animated.View layout={LinearTransition.duration(200)} exiting={FadeOut.duration(150)}>
       <Swipeable
+        ref={swipeRef}
         friction={1.6}
-        rightThreshold={40}
+        leftThreshold={64}
+        rightThreshold={64}
+        overshootLeft={false}
         overshootRight={false}
+        /**
+         * The swipe *is* the action — passing the threshold commits it, with
+         * no second tap on a revealed button. The panels behind the row are
+         * therefore inert backdrops that say what is about to happen, not
+         * controls.
+         *
+         * The direction names read backwards at first: `RIGHT` is the panel
+         * on the right-hand side, which is what a leftward swipe uncovers.
+         */
+        onSwipeableOpen={(direction) => {
+          if (direction === SwipeDirection.RIGHT) saveForLater();
+          else remove();
+          // Both actions drop the row optimistically, so this is normally
+          // moot — but if the mutation fails the store restores the line, and
+          // without this it would come back stuck in the open position.
+          swipeRef.current?.close();
+        }}
         renderRightActions={() => (
-          <View style={styles.swipeActions}>
-            <SwipeAction
-              icon="heart"
-              label="Save"
-              background={theme.colors.navy}
-              onPress={saveForLater}
-              accessibilityLabel={`Save ${line.merchandise.product.title} for later`}
-            />
-            <SwipeAction
-              icon="trash"
-              label="Remove"
-              background={theme.colors.danger}
-              onPress={remove}
-              accessibilityLabel={`Remove ${line.merchandise.product.title}`}
-            />
-          </View>
+          <SwipeBackdrop
+            icon="heart"
+            label="Save for later"
+            background={theme.colors.navy}
+            align="flex-end"
+          />
+        )}
+        renderLeftActions={() => (
+          <SwipeBackdrop
+            icon="trash"
+            label="Remove"
+            background={theme.colors.danger}
+            align="flex-start"
+          />
         )}
       >
         <Animated.View
@@ -433,31 +455,38 @@ function Stepper({
   );
 }
 
-function SwipeAction({
+/**
+ * What sits behind a row mid-swipe.
+ *
+ * Deliberately not pressable: the gesture commits on release, so a button
+ * here would be a target that never needs hitting. It is aligned to the edge
+ * the swipe comes from, so the icon stays visible from the first few pixels
+ * of the drag rather than appearing only once the row is most of the way over.
+ */
+function SwipeBackdrop({
   icon,
   label,
   background,
-  onPress,
-  accessibilityLabel,
+  align,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   background: string;
-  onPress: () => void;
-  accessibilityLabel: string;
+  align: 'flex-start' | 'flex-end';
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={[styles.swipeAction, { backgroundColor: background }]}
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.swipeBackdrop, { backgroundColor: background, alignItems: align }]}
     >
-      <Ionicons name={icon} size={20} color="#FFFFFF" />
-      <Text variant="caption" style={{ color: '#FFFFFF', marginTop: 4 }}>
-        {label}
-      </Text>
-    </Pressable>
+      <View style={styles.swipeBackdropInner}>
+        <Ionicons name={icon} size={20} color="#FFFFFF" />
+        <Text variant="caption" style={{ color: '#FFFFFF', marginTop: 4 }}>
+          {label}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -509,6 +538,8 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  swipeActions: { flexDirection: 'row', height: '100%' },
-  swipeAction: { width: 72, alignItems: 'center', justifyContent: 'center' },
+  // Stretches to whatever the drag exposes, so there is never a bare gap
+  // between the panel and the edge of the screen on a long swipe.
+  swipeBackdrop: { flex: 1, justifyContent: 'center' },
+  swipeBackdropInner: { width: 96, alignItems: 'center' },
 });

@@ -169,17 +169,10 @@ export const ProductCard = memo(function ProductCard({ product, width, compact }
           </View>
 
           <View style={{ paddingTop: theme.space.md }}>
-            {product.vendor ? (
-              <Text variant="overline" tone="tertiary" numberOfLines={1}>
-                {product.vendor.toUpperCase()}
-              </Text>
-            ) : null}
-
-            <Text
-              variant="callout"
-              numberOfLines={2}
-              style={{ marginTop: product.vendor ? theme.space.xs : 0, minHeight: 40 }}
-            >
+            {/* No vendor line. Banowi is the only seller, so it read "BANOWI"
+                on every card in the grid and carried no information — it just
+                pushed the title and price down. */}
+            <Text variant="callout" numberOfLines={2} style={{ minHeight: 40 }}>
               {product.title}
             </Text>
 

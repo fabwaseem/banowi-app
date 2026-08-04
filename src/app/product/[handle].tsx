@@ -281,15 +281,9 @@ export default function ProductScreen() {
             paddingHorizontal: theme.layout.screenPadding,
           }}
         >
-          {product.vendor ? (
-            <Text variant="overline" tone="tertiary">
-              {product.vendor.toUpperCase()}
-            </Text>
-          ) : null}
-
-          <Text variant="h1" style={{ marginTop: theme.space.xs }}>
-            {product.title}
-          </Text>
+          {/* Vendor omitted here for the same reason as on the card — a
+              single-seller store repeating its own name above every title. */}
+          <Text variant="h1">{product.title}</Text>
 
           <View style={{ marginTop: theme.space.md, flexDirection: 'row', alignItems: 'center' }}>
             <Price price={displayPrice} compareAt={displayCompare} size="lg" />

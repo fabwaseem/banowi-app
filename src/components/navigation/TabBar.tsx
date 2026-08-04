@@ -253,7 +253,14 @@ function TabItem({
           style={{
             fontSize: 10.5,
             letterSpacing: 0,
-            marginTop: 3,
+            // `caption` ships a 16pt line height for 12pt text. Rendering at
+            // 10.5pt leaves ~5pt of unused leading, and a text box is padded
+            // more below the baseline than above — so the glyphs sat high in
+            // the pill and the gap under them read as too large even though
+            // the pill and the content share a centre line. 14 hugs the text
+            // while still clearing the descender on "Shop".
+            lineHeight: 14,
+            marginTop: 2,
             color: focused ? theme.colors.primary : theme.colors.textTertiary,
           }}
         >

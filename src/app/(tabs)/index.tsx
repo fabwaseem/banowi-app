@@ -18,7 +18,10 @@ import { Badge } from '@/components/ui/Badge';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import { ProductRail } from '@/components/commerce/ProductRail';
+import {
+  CollectionSection,
+  type SectionVariant,
+} from '@/components/commerce/CollectionSection';
 import { HeroCarousel } from '@/components/commerce/HeroCarousel';
 import { CategoryTile } from '@/components/commerce/CategoryTile';
 import { DealOfTheDay } from '@/components/commerce/DealOfTheDay';
@@ -42,6 +45,16 @@ const PRIORITY_HANDLES = [
 ];
 
 const HEADER_FADE_DISTANCE = 90;
+
+/**
+ * Layout rotation for the collection sections.
+ *
+ * Cycled by position rather than pinned per handle: handles change as the
+ * catalogue is re-merchandised, and a hardcoded map would silently fall back
+ * to one shape the moment a collection was renamed. Because the list has no
+ * repeats, no two adjacent sections ever share a silhouette.
+ */
+const SECTION_VARIANTS: SectionVariant[] = ['rail', 'grid', 'spotlight', 'banner'];
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -271,8 +284,12 @@ export default function HomeScreen() {
               ))}
             </View>
 
-            {handles.map((handle) => (
-              <ProductRail key={handle} handle={handle} />
+            {handles.map((handle, i) => (
+              <CollectionSection
+                key={handle}
+                handle={handle}
+                variant={SECTION_VARIANTS[i % SECTION_VARIANTS.length]!}
+              />
             ))}
           </>
         )}

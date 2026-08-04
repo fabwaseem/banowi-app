@@ -85,7 +85,7 @@ npx expo start --dev-client
 | `src/app/` | Routes (expo-router). `(tabs)/` is the tab bar; `product/`, `collection/` are pushed screens. |
 | `src/theme/` | Design tokens and the light/dark provider. Screens never use raw hex. Type is Outfit (headings) + Manrope (body), matching the storefront. |
 | `src/components/ui/` | Primitives: Button, Text, Price, Skeleton, SectionHeader, ErrorState/EmptyState. |
-| `src/components/commerce/` | ProductCard, ProductGrid, ProductRail, HeroCarousel, DealOfTheDay, RecentsRail. |
+| `src/components/commerce/` | ProductCard, FeatureCard, ProductGrid, CollectionSection (rail/grid/spotlight/banner), HeroCarousel, DealOfTheDay, RecentsRail. |
 | `src/components/navigation/` | The custom floating tab bar and `useTabBarSpace`. |
 | `src/lib/shopify/` | Client, GraphQL documents, typed API, React Query hooks. |
 | `src/lib/checkout.ts` | Checkout Kit lifecycle. |
