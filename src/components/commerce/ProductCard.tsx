@@ -17,7 +17,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { formatMoney, discountPercent } from '@/lib/format';
 import { useWishlist, selectIsWishlisted } from '@/store/wishlist';
 import { useCart } from '@/store/cart';
-import type { ProductCardData } from '@/lib/shopify/types';
+import type { ProductCardData, Product } from '@/lib/shopify/types';
 
 type Props = {
   product: ProductCardData;
@@ -266,23 +266,34 @@ function QuickAdd({ product }: { product: ProductCardData }) {
 }
 
 /**
- * Quick-add needs a variant ID, which the card payload does not carry. Fetch
- * the product, and only add when it has exactly one variant — otherwise send
- * the shopper to the page to choose.
+ * Quick-add needs a variant ID, which the card payload does not carry.
+ *
+ * Checks the React Query cache before hitting the network: if the shopper has
+ * already opened this product, or a rail prefetched it, the add is immediate.
+ * Otherwise it costs one fetch. Products with more than one variant always go
+ * to the detail page — there is a real choice to make.
  */
 async function addItemFromCard(
   product: ProductCardData,
   addItem: (variantId: string, quantity?: number) => Promise<void>,
 ) {
   const { fetchProduct } = await import('@/lib/shopify/api');
+  const { queryClient, qk } = await import('@/lib/query');
   const { router } = await import('expo-router');
+
+  const goToProduct = () => router.push(`/product/${product.handle}`);
+
   try {
-    const full = await fetchProduct(product.handle);
+    const cached = queryClient.getQueryData<Product>(qk.product(product.handle));
+    const full = cached ?? (await fetchProduct(product.handle));
+    // Warm the cache so opening the page next is instant too.
+    if (!cached) queryClient.setQueryData(qk.product(product.handle), full);
+
     const only = full.variants.length === 1 ? full.variants[0] : null;
     if (only?.availableForSale) await addItem(only.id, 1);
-    else router.push(`/product/${product.handle}`);
+    else goToProduct();
   } catch {
-    router.push(`/product/${product.handle}`);
+    goToProduct();
   }
 }
 

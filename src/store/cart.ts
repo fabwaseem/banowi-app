@@ -24,6 +24,11 @@ type CartState = {
   cart: Cart | null;
   /** In-flight network work, for spinners on the checkout button. */
   isMutating: boolean;
+  /**
+   * Units added but not yet confirmed by Shopify. Folded into the badge count
+   * so it reacts on tap instead of after the round trip.
+   */
+  pendingAddQuantity: number;
   /** Line IDs currently being changed, so only that row shows a pending state. */
   pendingLineIds: string[];
   error: string | null;
@@ -55,15 +60,46 @@ export const useCart = create<CartState>()(
       cartId: null,
       cart: null,
       isMutating: false,
+      pendingAddQuantity: 0,
       pendingLineIds: [],
       error: null,
 
       clearError: () => set({ error: null }),
 
-      reset: () => set({ cartId: null, cart: null, pendingLineIds: [], error: null }),
+      reset: () =>
+        set({
+          cartId: null,
+          cart: null,
+          pendingLineIds: [],
+          pendingAddQuantity: 0,
+          error: null,
+        }),
 
       addItem: async (variantId, quantity = 1) => {
-        set({ isMutating: true, error: null });
+        // Bump the badge before the request goes out. Creating a cart is a
+        // round trip to Shopify — on the mobile connections this store's
+        // customers use that is several hundred milliseconds, long enough that
+        // tapping "Add to bag" feels like it did nothing.
+        //
+        // Only the count is predicted, not a fake line. We do not know the
+        // merchandise details from a variant ID alone, and inventing a
+        // placeholder row would render wrong in the bag. `selectCartCount`
+        // folds this delta in; every other view reads real server data.
+        set((s) => ({
+          pendingAddQuantity: s.pendingAddQuantity + quantity,
+          isMutating: true,
+          error: null,
+        }));
+
+        // Clears the delta in the same update that applies the real cart, so
+        // the badge never briefly shows the server count *plus* the prediction.
+        const settle = (patch: Partial<CartState>) =>
+          set((s) => ({
+            ...patch,
+            pendingAddQuantity: Math.max(0, s.pendingAddQuantity - quantity),
+            isMutating: false,
+          }));
+
         try {
           const { cartId } = get();
           const cart = cartId
@@ -73,27 +109,26 @@ export const useCart = create<CartState>()(
                 quantity,
                 discountCodes: initialDiscountCodes(),
               });
-          set({ cart, cartId: cart.id });
+          settle({ cart, cartId: cart.id });
         } catch (err) {
           // A cart that expired server-side surfaces here; start a fresh one
           // rather than trapping the user in a bag they can't add to.
           if (err instanceof ShopifyError && err.status === 404) {
             try {
               const cart = await api.createCart({
-              variantId,
-              quantity,
-              discountCodes: initialDiscountCodes(),
-            });
-              set({ cart, cartId: cart.id });
+                variantId,
+                quantity,
+                discountCodes: initialDiscountCodes(),
+              });
+              settle({ cart, cartId: cart.id });
               return;
             } catch (retryErr) {
-              set({ error: message(retryErr) });
+              settle({ error: message(retryErr) });
               return;
             }
           }
-          set({ error: message(err) });
-        } finally {
-          set({ isMutating: false });
+          // Dropping the delta here rolls the badge back to the true count.
+          settle({ error: message(err) });
         }
       },
 
@@ -191,5 +226,11 @@ export const useCart = create<CartState>()(
   ),
 );
 
-/** Selector for the tab-bar badge. Kept narrow so unrelated cart writes don't re-render it. */
-export const selectCartCount = (s: CartState) => s.cart?.totalQuantity ?? 0;
+/**
+ * Badge count, including units still in flight.
+ *
+ * Every badge in the app must read this rather than `cart.totalQuantity`, or
+ * the tab bar and the header will disagree for the length of a round trip.
+ */
+export const selectCartCount = (s: CartState) =>
+  (s.cart?.totalQuantity ?? 0) + s.pendingAddQuantity;

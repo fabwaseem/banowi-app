@@ -26,7 +26,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useProduct, useRecommendations } from '@/lib/shopify/hooks';
-import { useCart } from '@/store/cart';
+import { useCart, selectCartCount } from '@/store/cart';
 import { useWishlist, selectIsWishlisted } from '@/store/wishlist';
 import { formatMoney } from '@/lib/format';
 import type { ProductVariant } from '@/lib/shopify/types';
@@ -43,7 +43,7 @@ export default function ProductScreen() {
 
   const addItem = useCart((s) => s.addItem);
   const isMutating = useCart((s) => s.isMutating);
-  const cartCount = useCart((s) => s.cart?.totalQuantity ?? 0);
+  const cartCount = useCart(selectCartCount);
 
   const isWishlisted = useWishlist(selectIsWishlisted(product?.id ?? ''));
   const toggleWishlist = useWishlist((s) => s.toggle);
