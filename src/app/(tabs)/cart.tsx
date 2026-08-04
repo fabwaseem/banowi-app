@@ -390,6 +390,36 @@ function CartLineRow({ line }: { line: CartLine }) {
   );
 }
 
+function Stepper({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: 'add' | 'remove';
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons
+        name={icon}
+        size={16}
+        color={disabled ? theme.colors.textTertiary : theme.colors.textPrimary}
+      />
+    </Pressable>
+  );
+}
+
 function SwipeAction({
   icon,
   label,
