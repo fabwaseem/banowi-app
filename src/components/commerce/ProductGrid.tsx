@@ -1,5 +1,11 @@
 import { useCallback } from 'react';
-import { View, useWindowDimensions, ActivityIndicator } from 'react-native';
+import {
+  View,
+  useWindowDimensions,
+  ActivityIndicator,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 
 import { ProductCard } from './ProductCard';
@@ -21,6 +27,23 @@ type Props = {
    * clears the floating bar; pushed screens have no bar and pass nothing.
    */
   bottomInset?: number;
+  /**
+   * Room reserved at the top for a header that floats over the list. The
+   * collapsing header on the Shop tab is absolutely positioned, so without
+   * this the first row of products would start underneath it.
+   */
+  topInset?: number;
+  /**
+   * Scroll callback, for screens driving a collapsing header.
+   *
+   * Must be a plain function, not a Reanimated `useAnimatedScrollHandler`.
+   * FlashList's RecyclerView composes scroll handling itself and calls
+   * `props.onScroll(event)` directly; a worklet handler is an object rather
+   * than a callable, so passing one crashes with "undefined is not a function"
+   * partway through a scroll. Assign to a shared value inside this instead —
+   * the animation still runs on the UI thread, only the value crosses over.
+   */
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 };
 
 /**
@@ -38,6 +61,8 @@ export function ProductGrid({
   ListHeaderComponent,
   ListEmptyComponent,
   bottomInset = 0,
+  topInset = 0,
+  onScroll,
 }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -72,7 +97,7 @@ export function ProductGrid({
             columnGap: gap,
             rowGap: theme.space.xl,
             paddingHorizontal: gutter,
-            paddingTop: theme.space.base,
+            paddingTop: theme.space.base + topInset,
           }}
         >
           {Array.from({ length: 6 }).map((_, i) => (
@@ -91,8 +116,11 @@ export function ProductGrid({
       numColumns={COLUMNS}
       ListHeaderComponent={ListHeaderComponent}
       ListEmptyComponent={ListEmptyComponent}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       contentContainerStyle={{
         paddingHorizontal: gutter,
+        paddingTop: topInset,
         paddingBottom: theme.space.xxl + bottomInset,
       }}
       ItemSeparatorComponent={() => <View style={{ height: theme.space.xl }} />}

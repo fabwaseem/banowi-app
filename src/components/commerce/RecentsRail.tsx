@@ -1,7 +1,8 @@
-import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ProductCard } from './ProductCard';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { HScroll } from '@/components/ui/HScroll';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useRecents, selectRecents } from '@/store/recents';
 
@@ -34,9 +35,7 @@ export function RecentsRail({
         title={title}
         action={{ label: 'Clear', onPress: clear, accessibilityLabel: 'Clear recently viewed' }}
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <HScroll
         decelerationRate="fast"
         snapToInterval={CARD_WIDTH + theme.space.md}
         snapToAlignment="start"
@@ -48,7 +47,7 @@ export function RecentsRail({
         {items.map((p) => (
           <ProductCard key={p.id} product={p} width={CARD_WIDTH} compact />
         ))}
-      </ScrollView>
+      </HScroll>
     </View>
   );
 }

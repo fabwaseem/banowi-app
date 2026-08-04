@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { View, ScrollView, Pressable } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
 
 import { Text } from '@/components/ui/Text';
+import { HScroll } from '@/components/ui/HScroll';
 import { ErrorState, EmptyState } from '@/components/ui/ErrorState';
 import { ProductGrid } from '@/components/commerce/ProductGrid';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -44,10 +45,12 @@ export default function CollectionScreen() {
         }
         ListHeaderComponent={
           <View style={{ paddingBottom: theme.space.base }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: theme.space.sm, paddingVertical: theme.space.sm }}
+            <HScroll
+              contentContainerStyle={{
+                gap: theme.space.sm,
+                alignItems: 'center',
+                paddingVertical: theme.space.sm,
+              }}
             >
               {SORT_OPTIONS.map((option) => {
                 const isActive = option.id === sort.id;
@@ -73,7 +76,7 @@ export default function CollectionScreen() {
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </HScroll>
           </View>
         }
       />

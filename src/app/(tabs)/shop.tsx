@@ -1,11 +1,26 @@
-import { useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, Modal, TextInput } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Pressable,
+  Modal,
+  TextInput,
+  StyleSheet,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
+import { HScroll } from '@/components/ui/HScroll';
 import { ErrorState, EmptyState } from '@/components/ui/ErrorState';
 import { ProductGrid } from '@/components/commerce/ProductGrid';
 import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
@@ -40,6 +55,43 @@ export default function ShopScreen() {
   const [sort, setSort] = useState<SortOption>(DEFAULT_SORT);
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  /**
+   * Collapsing header.
+   *
+   * The title and category strip scroll away with the products; the filter and
+   * sort bar stops at the top and stays. Both live in one absolutely
+   * positioned block that slides up by exactly the height of the part that is
+   * allowed to leave — so the bar lands flush at the top rather than being a
+   * second, duplicated copy that pops in.
+   *
+   * Heights are measured rather than hardcoded because the title, the chips
+   * and the bar all grow with the OS font-size setting.
+   */
+  const scrollY = useSharedValue(0);
+  const [collapsibleHeight, setCollapsibleHeight] = useState(0);
+  const [barHeight, setBarHeight] = useState(0);
+
+  // A plain callback, not `useAnimatedScrollHandler` — see `ProductGrid`'s
+  // `onScroll` docs. Assigning to a shared value keeps the header animation on
+  // the UI thread and triggers no React render, so the cost here is one number
+  // crossing per scroll event.
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollY.value = e.nativeEvent.contentOffset.y;
+    },
+    [scrollY],
+  );
+
+  const headerStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        // Clamped at 0 so an over-scroll bounce does not drag the header down
+        // and leave a gap above it.
+        translateY: -Math.min(Math.max(scrollY.value, 0), collapsibleHeight),
+      },
+    ],
+  }));
+
   const { data: collections } = useCollections();
   const { data, isLoading, isError, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useShopProducts(filters, sort);
@@ -52,73 +104,116 @@ export default function ShopScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background, paddingTop: insets.top }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: theme.layout.screenPadding,
-          paddingTop: theme.space.sm,
-        }}
-      >
-        <Text variant="h1">Shop</Text>
-        {/* Blank while loading rather than "0 items" — a real zero and a
-            not-yet-known zero look identical otherwise. */}
-        {!isLoading && (
-          <Text variant="caption" tone="tertiary">
-            {products.length}
-            {hasNextPage ? '+' : ''} items
-          </Text>
-        )}
-      </View>
-
-      {/* Category chips. "All" first so clearing the scope is always one tap. */}
-      {/*
-        `alignItems: 'center'` is load-bearing. A horizontal ScrollView lays its
-        content out as a row, and a row defaults to `alignItems: 'stretch'`, so
-        a direct child with no intrinsic height grows to the full height of the
-        scroller. That is why "All" rendered as a giant lozenge while the mapped
-        chips did not — those sit inside an `Animated.View` that absorbed the
-        stretch. `flexGrow: 0` stops the scroller itself from eating the space
-        the product grid needs.
-      */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{
-          gap: theme.space.sm,
-          alignItems: 'center',
-          paddingHorizontal: theme.layout.screenPadding,
-          paddingVertical: theme.space.md,
-        }}
-      >
-        <CategoryChip
-          label="All"
-          active={filters.collectionHandle === null}
-          onPress={() => setCategory(null)}
-        />
-        {collections?.map((c, i) => (
-          <Animated.View key={c.id} entering={enterUp(i)}>
-            <CategoryChip
-              label={c.title}
-              active={filters.collectionHandle === c.handle}
-              onPress={() => setCategory(c.handle)}
+      {isError ? (
+        <ErrorState error={error} onRetry={() => void refetch()} />
+      ) : (
+        <ProductGrid
+          products={products}
+          isLoading={isLoading}
+          topInset={collapsibleHeight + barHeight}
+          bottomInset={tabBarSpace}
+          onScroll={onScroll}
+          isFetchingNextPage={isFetchingNextPage}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+          }}
+          ListEmptyComponent={
+            <EmptyState
+              icon="funnel-outline"
+              title="Nothing matches those filters"
+              detail="Try widening the price range or clearing a filter."
+              action={{ label: 'Clear filters', onPress: () => setFilters(EMPTY_FILTERS) }}
             />
-          </Animated.View>
-        ))}
-      </ScrollView>
+          }
+        />
+      )}
 
-      {/* Filter + sort bar */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: theme.space.sm,
-          paddingHorizontal: theme.layout.screenPadding,
-          paddingBottom: theme.space.md,
-        }}
+      <Animated.View
+        style={[
+          {
+            position: 'absolute',
+            top: insets.top,
+            left: 0,
+            right: 0,
+            zIndex: 5,
+            backgroundColor: theme.colors.background,
+          },
+          headerStyle,
+        ]}
       >
+        {/* The part allowed to scroll away. */}
+        <View onLayout={(e) => setCollapsibleHeight(e.nativeEvent.layout.height)}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: theme.layout.screenPadding,
+              paddingTop: theme.space.sm,
+            }}
+          >
+            <Text variant="h1">Shop</Text>
+            {/* Blank while loading rather than "0 items" — a real zero and a
+                not-yet-known zero look identical otherwise. */}
+            {!isLoading && (
+              <Text variant="caption" tone="tertiary">
+                {products.length}
+                {hasNextPage ? '+' : ''} items
+              </Text>
+            )}
+          </View>
+
+          {/* Category chips. "All" first so clearing the scope is always one tap.
+
+              `alignItems: 'center'` is load-bearing. A horizontal ScrollView
+              lays its content out as a row, and a row defaults to
+              `alignItems: 'stretch'`, so a direct child with no intrinsic
+              height grows to the full height of the scroller — which is why
+              "All" once rendered as a giant lozenge while the mapped chips,
+              wrapped in an `Animated.View` that absorbed the stretch, did not. */}
+          <HScroll
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{
+              gap: theme.space.sm,
+              alignItems: 'center',
+              paddingHorizontal: theme.layout.screenPadding,
+              paddingVertical: theme.space.md,
+            }}
+          >
+            <CategoryChip
+              label="All"
+              active={filters.collectionHandle === null}
+              onPress={() => setCategory(null)}
+            />
+            {collections?.map((c, i) => (
+              <Animated.View key={c.id} entering={enterUp(i)}>
+                <CategoryChip
+                  label={c.title}
+                  active={filters.collectionHandle === c.handle}
+                  onPress={() => setCategory(c.handle)}
+                />
+              </Animated.View>
+            ))}
+          </HScroll>
+        </View>
+
+        {/* The part that stays: filter + sort bar. */}
+        <View
+          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space.sm,
+            paddingHorizontal: theme.layout.screenPadding,
+            // Symmetric padding so the bar still looks deliberate once it is
+            // pinned and the chips above it are gone.
+            paddingTop: theme.space.md,
+            paddingBottom: theme.space.md,
+            backgroundColor: theme.colors.background,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: theme.colors.border,
+          }}
+        >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -150,10 +245,8 @@ export default function ShopScreen() {
           </Text>
         </Pressable>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flexGrow: 0 }}
+        <HScroll
+          style={{ flex: 1 }}
           contentContainerStyle={{ gap: theme.space.sm, alignItems: 'center' }}
         >
           {SORT_OPTIONS.map((option) => (
@@ -164,30 +257,31 @@ export default function ShopScreen() {
               onPress={() => setSort(option)}
             />
           ))}
-        </ScrollView>
-      </View>
+          </HScroll>
+        </View>
+      </Animated.View>
 
-      {isError ? (
-        <ErrorState error={error} onRetry={() => void refetch()} />
-      ) : (
-        <ProductGrid
-          products={products}
-          isLoading={isLoading}
-          bottomInset={tabBarSpace}
-          isFetchingNextPage={isFetchingNextPage}
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-          }}
-          ListEmptyComponent={
-            <EmptyState
-              icon="funnel-outline"
-              title="Nothing matches those filters"
-              detail="Try widening the price range or clearing a filter."
-              action={{ label: 'Clear filters', onPress: () => setFilters(EMPTY_FILTERS) }}
-            />
-          }
-        />
-      )}
+      {/*
+        Masks the status-bar strip.
+
+        The collapsing header is absolutely positioned at `insets.top` and
+        slides upward, so the part that scrolls away travels into the region
+        above it rather than being clipped by anything. Without this, the last
+        sliver of the category chips sits behind the clock. Drawn after the
+        header, with a higher zIndex, so it covers whatever passes underneath.
+      */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top,
+          zIndex: 6,
+          backgroundColor: theme.colors.background,
+        }}
+      />
 
       <FilterSheet
         open={sheetOpen}

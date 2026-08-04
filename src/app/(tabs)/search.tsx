@@ -18,6 +18,7 @@ import Animated, {
 import { Text } from '@/components/ui/Text';
 import { ErrorState, EmptyState } from '@/components/ui/ErrorState';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { HScroll } from '@/components/ui/HScroll';
 import { ProductGrid } from '@/components/commerce/ProductGrid';
 import { RecentsRail } from '@/components/commerce/RecentsRail';
 import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
@@ -190,10 +191,12 @@ export default function SearchScreen() {
           ListHeaderComponent={
             products.length > 0 ? (
               <Animated.View entering={enterFade()}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: theme.space.sm, paddingTop: theme.space.sm }}
+                <HScroll
+                  contentContainerStyle={{
+                    gap: theme.space.sm,
+                    alignItems: 'center',
+                    paddingTop: theme.space.sm,
+                  }}
                 >
                   {SORT_OPTIONS.map((option, i) => (
                     <Animated.View key={option.id} entering={enterUp(i)}>
@@ -204,7 +207,7 @@ export default function SearchScreen() {
                       />
                     </Animated.View>
                   ))}
-                </ScrollView>
+                </HScroll>
                 <Text variant="caption" tone="secondary" style={{ paddingVertical: theme.space.md }}>
                   {products.length}
                   {hasNextPage ? '+' : ''} results

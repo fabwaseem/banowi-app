@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { HScroll } from '@/components/ui/HScroll';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useProduct, useRecommendations } from '@/lib/shopify/hooks';
@@ -406,15 +407,13 @@ export default function ProductScreen() {
           <View style={{ marginTop: theme.space.xxl }}>
             <SectionHeader title="You might also like" />
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
+            <HScroll
               contentContainerStyle={{ paddingHorizontal: theme.layout.screenPadding, gap: theme.space.md }}
             >
               {recommendations.slice(0, 8).map((p) => (
                 <ProductCard key={p.id} product={p} width={156} compact />
               ))}
-            </ScrollView>
+            </HScroll>
           </View>
         )}
       </Animated.ScrollView>

@@ -4,6 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { ProductCard } from './ProductCard';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { HScroll } from '@/components/ui/HScroll';
 import { ProductCardSkeleton } from '@/components/ui/Skeleton';
 import { useTheme } from '@/theme/ThemeProvider';
 import { enterRight } from '@/theme/transitions';
@@ -63,9 +64,7 @@ export function ProductRail({ handle, title }: Props) {
         }}
       />
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <HScroll
         decelerationRate="fast"
         snapToInterval={CARD_WIDTH + theme.space.md}
         snapToAlignment="start"
@@ -82,7 +81,7 @@ export function ProductRail({ handle, title }: Props) {
             <ProductCard product={p} width={CARD_WIDTH} />
           </Animated.View>
         ))}
-      </ScrollView>
+      </HScroll>
     </View>
   );
 }

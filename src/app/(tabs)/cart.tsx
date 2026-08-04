@@ -19,6 +19,7 @@ import { Price } from '@/components/ui/Price';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/ErrorState';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { HScroll } from '@/components/ui/HScroll';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { RecentsRail } from '@/components/commerce/RecentsRail';
 import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
@@ -483,9 +484,7 @@ function CartRecommendations({ lines }: { lines: CartLine[] }) {
   return (
     <View style={{ marginTop: theme.space.xxl }}>
       <SectionHeader title="You might also like" />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <HScroll
         decelerationRate="fast"
         snapToInterval={132 + theme.space.md}
         snapToAlignment="start"
@@ -497,7 +496,7 @@ function CartRecommendations({ lines }: { lines: CartLine[] }) {
         {suggestions.slice(0, 8).map((p) => (
           <ProductCard key={p.id} product={p} width={132} compact />
         ))}
-      </ScrollView>
+      </HScroll>
     </View>
   );
 }
