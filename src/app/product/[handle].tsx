@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { View, Pressable, useWindowDimensions, StyleSheet, ScrollView } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Pressable, useWindowDimensions, StyleSheet, ScrollView, Share } from 'react-native';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,13 +23,31 @@ import { Price } from '@/components/ui/Price';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useProduct, useRecommendations } from '@/lib/shopify/hooks';
 import { useCart, selectCartCount } from '@/store/cart';
 import { useWishlist, selectIsWishlisted } from '@/store/wishlist';
+import { useRecents } from '@/store/recents';
 import { formatMoney } from '@/lib/format';
-import type { ProductVariant } from '@/lib/shopify/types';
+import type { Product, ProductVariant } from '@/lib/shopify/types';
+
+const STORE_URL = 'https://banowi.com';
+
+/** Strip the full product down to the card payload the recents store persists. */
+function toCard(product: Product) {
+  return {
+    id: product.id,
+    handle: product.handle,
+    title: product.title,
+    vendor: product.vendor,
+    availableForSale: product.availableForSale,
+    featuredImage: product.featuredImage,
+    priceRange: product.priceRange,
+    compareAtPriceRange: product.compareAtPriceRange,
+  };
+}
 
 export default function ProductScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
@@ -47,6 +65,12 @@ export default function ProductScreen() {
 
   const isWishlisted = useWishlist(selectIsWishlisted(product?.id ?? ''));
   const toggleWishlist = useWishlist((s) => s.toggle);
+
+  // Feeds the "Recently viewed" rails on home and search.
+  const recordRecent = useRecents((s) => s.record);
+  useEffect(() => {
+    if (product) recordRecent(toCard(product));
+  }, [product, recordRecent]);
 
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [galleryIndex, setGalleryIndex] = useState(0);
@@ -97,6 +121,19 @@ export default function ProductScreen() {
     if (variantImage && !urls.includes(variantImage)) return [variantImage, ...urls];
     return urls.length ? urls : product.featuredImage ? [product.featuredImage.url] : [];
   }, [product, activeVariant]);
+
+  async function handleShare() {
+    if (!product) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Android shows only `message`, so the link has to live there; iOS gets a
+    // proper `url` and keeps the message as the subject line.
+    const url = `${STORE_URL}/products/${product.handle}`;
+    try {
+      await Share.share({ message: `${product.title} — ${url}`, url, title: product.title });
+    } catch {
+      // The user closing the share sheet is not an error worth surfacing.
+    }
+  }
 
   async function handleAdd() {
     if (!activeVariant) return;
@@ -177,6 +214,7 @@ export default function ProductScreen() {
               }}
             />
           </Animated.View>
+          <CircleButton icon="share-social-outline" label="Share product" onPress={() => void handleShare()} />
           <CircleButton
             icon="bag-handle-outline"
             label="View bag"
@@ -373,25 +411,7 @@ export default function ProductScreen() {
         {/* Recommendations */}
         {recommendations && recommendations.length > 0 && (
           <View style={{ marginTop: theme.space.xxl }}>
-            <View
-              style={{
-                paddingHorizontal: theme.layout.screenPadding,
-                marginBottom: theme.space.base,
-                flexDirection: 'row',
-                alignItems: 'center',
-              }}
-            >
-              <View
-                style={{
-                  width: 3,
-                  height: 18,
-                  borderRadius: 2,
-                  backgroundColor: theme.colors.accent,
-                  marginRight: theme.space.sm,
-                }}
-              />
-              <Text variant="h2">You might also like</Text>
-            </View>
+            <SectionHeader title="You might also like" />
 
             <ScrollView
               horizontal

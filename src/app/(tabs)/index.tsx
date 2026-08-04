@@ -16,9 +16,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Text } from '@/components/ui/Text';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { SectionHeader } from '@/components/ui/SectionHeader';
 import { ProductRail } from '@/components/commerce/ProductRail';
 import { HeroCarousel } from '@/components/commerce/HeroCarousel';
 import { CategoryTile } from '@/components/commerce/CategoryTile';
+import { DealOfTheDay } from '@/components/commerce/DealOfTheDay';
+import { RecentsRail } from '@/components/commerce/RecentsRail';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCollections } from '@/lib/shopify/hooks';
 import { useWelcomeDiscount } from '@/lib/promotions';
@@ -214,6 +217,12 @@ export default function HomeScreen() {
                     .map((c) => <CategoryTile key={c.id} collection={c} size={tileSize} />)}
             </View>
 
+            {/* Today's spotlighted discount, rotates with the calendar date. */}
+            <DealOfTheDay />
+
+            {/* Shortcut back into the shopper's own browsing trail. */}
+            <RecentsRail style={{ marginTop: theme.space.xxl }} />
+
             {/* Trust strip — COD is the biggest conversion lever in this market. */}
             <View
               style={[
@@ -249,31 +258,6 @@ export default function HomeScreen() {
           </>
         )}
       </Animated.ScrollView>
-    </View>
-  );
-}
-
-function SectionHeader({ title }: { title: string }) {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        paddingHorizontal: theme.layout.screenPadding,
-        marginBottom: theme.space.base,
-        flexDirection: 'row',
-        alignItems: 'center',
-      }}
-    >
-      <View
-        style={{
-          width: 3,
-          height: 18,
-          borderRadius: 2,
-          backgroundColor: theme.colors.accent,
-          marginRight: theme.space.sm,
-        }}
-      />
-      <Text variant="h2">{title}</Text>
     </View>
   );
 }

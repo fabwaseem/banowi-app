@@ -1,9 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View, ScrollView, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -16,12 +18,16 @@ import { Text } from '@/components/ui/Text';
 import { Price } from '@/components/ui/Price';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/ErrorState';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { ProductCard } from '@/components/commerce/ProductCard';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCart } from '@/store/cart';
+import { useWishlist } from '@/store/wishlist';
 import { useCheckout } from '@/lib/checkout';
+import { useRecommendations } from '@/lib/shopify/hooks';
 import { FreeShippingBar } from '@/components/commerce/FreeShippingBar';
 import { formatMoney } from '@/lib/format';
-import type { CartLine } from '@/lib/shopify/types';
+import type { CartLine, ProductCardData } from '@/lib/shopify/types';
 
 export default function CartScreen() {
   const theme = useTheme();
@@ -104,15 +110,19 @@ export default function CartScreen() {
       ) : null}
 
       <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: theme.layout.screenPadding,
-          paddingBottom: theme.space.xl,
-        }}
+        contentContainerStyle={{ paddingBottom: theme.space.xl }}
         showsVerticalScrollIndicator={false}
       >
-        {lines.map((line) => (
-          <CartLineRow key={line.id} line={line} />
-        ))}
+        <View style={{ paddingHorizontal: theme.layout.screenPadding }}>
+          {lines.map((line) => (
+            <CartLineRow key={line.id} line={line} />
+          ))}
+          <Text variant="caption" tone="tertiary" style={{ marginTop: theme.space.sm }}>
+            Swipe a row left to save it for later or remove it.
+          </Text>
+        </View>
+
+        <CartRecommendations lines={lines} />
       </ScrollView>
 
       {/* Summary + checkout */}
@@ -198,6 +208,27 @@ export default function CartScreen() {
   );
 }
 
+/**
+ * The wishlist stores product cards, so a cart line has to be rebuilt into
+ * one. The single-unit price stands in for the range — exact enough for a
+ * saved-items tile, and the product page always shows live data.
+ */
+function lineToCard(line: CartLine): ProductCardData {
+  const price = line.cost.amountPerQuantity;
+  return {
+    id: line.merchandise.product.id,
+    handle: line.merchandise.product.handle,
+    title: line.merchandise.product.title,
+    vendor: line.merchandise.product.vendor,
+    availableForSale: line.merchandise.availableForSale,
+    featuredImage: line.merchandise.image,
+    priceRange: { minVariantPrice: price, maxVariantPrice: price },
+    compareAtPriceRange: line.cost.compareAtAmountPerQuantity
+      ? { minVariantPrice: line.cost.compareAtAmountPerQuantity }
+      : null,
+  };
+}
+
 function CartLineRow({ line }: { line: CartLine }) {
   const theme = useTheme();
   const setQuantity = useCart((s) => s.setLineQuantity);
@@ -222,97 +253,210 @@ function CartLineRow({ line }: { line: CartLine }) {
     opacity: withTiming(pending ? 0.55 : 1, { duration: theme.motion.fast }),
   }));
 
+  const saveForLater = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Direct store access: `toggle` would *remove* an already-saved product,
+    // and "save for later" must never silently unsave one.
+    const wishlist = useWishlist.getState();
+    const card = lineToCard(line);
+    if (!wishlist.items[card.id]) wishlist.toggle(card);
+    void removeLine(line.id);
+  };
+
+  const remove = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void removeLine(line.id);
+  };
+
   return (
     <Animated.View layout={LinearTransition.springify()} exiting={FadeOut.duration(150)}>
-      <Animated.View
-        style={[styles.row, { borderBottomColor: theme.colors.border }, pendingStyle]}
-      >
-        <Image
-          source={line.merchandise.image?.url}
-          contentFit="cover"
-          transition={150}
-          cachePolicy="memory-disk"
-          style={{
-            width: 84,
-            height: 84,
-            borderRadius: theme.radius.md,
-            backgroundColor: theme.colors.surface,
-          }}
-        />
-
-        <View style={{ flex: 1, marginLeft: theme.space.md, justifyContent: 'space-between' }}>
-          <View>
-            <Text variant="callout" numberOfLines={2}>
-              {line.merchandise.product.title}
-            </Text>
-            {variantLabel ? (
-              <Text variant="caption" tone="tertiary" style={{ marginTop: 2 }}>
-                {variantLabel}
-              </Text>
-            ) : null}
-            <View style={{ marginTop: theme.space.sm }}>
-              <Price
-                price={line.cost.amountPerQuantity}
-                compareAt={line.cost.compareAtAmountPerQuantity}
-                size="sm"
-                showDiscountBadge={false}
-              />
-            </View>
+      <Swipeable
+        friction={1.6}
+        rightThreshold={40}
+        overshootRight={false}
+        renderRightActions={() => (
+          <View style={styles.swipeActions}>
+            <SwipeAction
+              icon="heart"
+              label="Save"
+              background={theme.colors.navy}
+              onPress={saveForLater}
+              accessibilityLabel={`Save ${line.merchandise.product.title} for later`}
+            />
+            <SwipeAction
+              icon="trash"
+              label="Remove"
+              background={theme.colors.danger}
+              onPress={remove}
+              accessibilityLabel={`Remove ${line.merchandise.product.title}`}
+            />
           </View>
-
-          <View
+        )}
+      >
+        <Animated.View
+          style={[
+            styles.row,
+            { borderBottomColor: theme.colors.border, backgroundColor: theme.colors.background },
+            pendingStyle,
+          ]}
+        >
+          <Image
+            source={line.merchandise.image?.url}
+            contentFit="cover"
+            transition={150}
+            cachePolicy="memory-disk"
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginTop: theme.space.sm,
+              width: 84,
+              height: 84,
+              borderRadius: theme.radius.md,
+              backgroundColor: theme.colors.surface,
             }}
-          >
+          />
+
+          <View style={{ flex: 1, marginLeft: theme.space.md, justifyContent: 'space-between' }}>
+            <View>
+              <Text variant="callout" numberOfLines={2}>
+                {line.merchandise.product.title}
+              </Text>
+              {variantLabel ? (
+                <Text variant="caption" tone="tertiary" style={{ marginTop: 2 }}>
+                  {variantLabel}
+                </Text>
+              ) : null}
+              <View style={{ marginTop: theme.space.sm }}>
+                <Price
+                  price={line.cost.amountPerQuantity}
+                  compareAt={line.cost.compareAtAmountPerQuantity}
+                  size="sm"
+                  showDiscountBadge={false}
+                />
+              </View>
+            </View>
+
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radius.md,
+                justifyContent: 'space-between',
+                marginTop: theme.space.sm,
               }}
             >
-              <Stepper
-                icon="remove"
-                label="Decrease quantity"
-                disabled={pending}
-                onPress={() => void setQuantity(line.id, line.quantity - 1)}
-              />
-              <View style={{ minWidth: 34, alignItems: 'center' }}>
-                {pending ? (
-                  <ActivityIndicator size="small" color={theme.colors.textTertiary} />
-                ) : (
-                  <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
-                    {line.quantity}
-                  </Text>
-                )}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radius.md,
+                }}
+              >
+                <Stepper
+                  icon="remove"
+                  label="Decrease quantity"
+                  disabled={pending}
+                  onPress={() => void setQuantity(line.id, line.quantity - 1)}
+                />
+                <View style={{ minWidth: 34, alignItems: 'center' }}>
+                  {pending ? (
+                    <ActivityIndicator size="small" color={theme.colors.textTertiary} />
+                  ) : (
+                    <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
+                      {line.quantity}
+                    </Text>
+                  )}
+                </View>
+                <Stepper
+                  icon="add"
+                  label="Increase quantity"
+                  disabled={pending || !line.merchandise.availableForSale}
+                  onPress={() => void setQuantity(line.id, line.quantity + 1)}
+                />
               </View>
-              <Stepper
-                icon="add"
-                label="Increase quantity"
-                disabled={pending || !line.merchandise.availableForSale}
-                onPress={() => void setQuantity(line.id, line.quantity + 1)}
-              />
-            </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${line.merchandise.product.title}`}
-              hitSlop={10}
-              disabled={pending}
-              onPress={() => void removeLine(line.id)}
-            >
-              <Ionicons name="trash-outline" size={18} color={theme.colors.textTertiary} />
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${line.merchandise.product.title}`}
+                hitSlop={10}
+                disabled={pending}
+                onPress={remove}
+              >
+                <Ionicons name="trash-outline" size={18} color={theme.colors.textTertiary} />
+              </Pressable>
+            </View>
           </View>
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </Swipeable>
     </Animated.View>
+  );
+}
+
+function SwipeAction({
+  icon,
+  label,
+  background,
+  onPress,
+  accessibilityLabel,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  background: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={[styles.swipeAction, { backgroundColor: background }]}
+    >
+      <Ionicons name={icon} size={20} color="#FFFFFF" />
+      <Text variant="caption" style={{ color: '#FFFFFF', marginTop: 4 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * "You might also like", seeded from the first item in the bag.
+ *
+ * One seed is enough: Shopify's recommendations are already blended, and one
+ * request per cart render beats one per line. Anything already in the bag is
+ * filtered out — recommending what someone is buying reads as a glitch.
+ */
+function CartRecommendations({ lines }: { lines: CartLine[] }) {
+  const theme = useTheme();
+  const firstProductId = lines[0]?.merchandise.product.id;
+  const { data } = useRecommendations(firstProductId);
+
+  const inCart = useMemo(
+    () => new Set(lines.map((l) => l.merchandise.product.id)),
+    [lines],
+  );
+  const suggestions = (data ?? []).filter((p) => !inCart.has(p.id) && p.availableForSale);
+
+  if (suggestions.length === 0) return null;
+
+  return (
+    <View style={{ marginTop: theme.space.xxl }}>
+      <SectionHeader title="You might also like" />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={132 + theme.space.md}
+        snapToAlignment="start"
+        contentContainerStyle={{
+          paddingHorizontal: theme.layout.screenPadding,
+          gap: theme.space.md,
+        }}
+      >
+        {suggestions.slice(0, 8).map((p) => (
+          <ProductCard key={p.id} product={p} width={132} compact />
+        ))}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -324,34 +468,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  swipeActions: { flexDirection: 'row', height: '100%' },
+  swipeAction: { width: 72, alignItems: 'center', justifyContent: 'center' },
 });
-
-function Stepper({
-  icon,
-  label,
-  onPress,
-  disabled,
-}: {
-  icon: 'add' | 'remove';
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Ionicons
-        name={icon}
-        size={16}
-        color={disabled ? theme.colors.textTertiary : theme.colors.textPrimary}
-      />
-    </Pressable>
-  );
-}

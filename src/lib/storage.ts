@@ -28,6 +28,7 @@ export const StorageKeys = {
   wishlist: 'banowi.wishlist',
   themePreference: 'banowi.theme',
   recentSearches: 'banowi.recentSearches',
+  recentlyViewed: 'banowi.recentlyViewed',
   /** Set once the app-exclusive welcome discount has been consumed. */
   welcomeDiscountUsed: 'banowi.welcomeDiscountUsed',
   onboardingSeen: 'banowi.onboardingSeen',
