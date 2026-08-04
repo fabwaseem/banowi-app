@@ -1,0 +1,21 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      // The package ships `"types": "src/index.ts"`, which drags its raw
+      // sources (and their Node-only globals) into our typecheck. Point at the
+      // built declarations instead.
+      "@shopify/checkout-sheet-kit": [
+        "./node_modules/@shopify/checkout-sheet-kit/lib/typescript/src/index.d.ts"
+      ]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
+  "exclude": ["node_modules"]
+}

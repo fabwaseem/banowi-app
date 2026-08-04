@@ -1,0 +1,195 @@
+/**
+ * Cart state.
+ *
+ * Shopify's Cart object is the source of truth — it computes line totals,
+ * discounts and the checkout URL. We keep a local mirror so the bag renders
+ * instantly on cold start, then reconcile in the background.
+ *
+ * Quantity changes are optimistic: the number moves the moment the user taps,
+ * and rolls back if the server disagrees. Waiting ~400ms for a round trip on
+ * every "+" tap is the difference between a native app and a website in a box.
+ */
+
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+
+import * as api from '@/lib/shopify/api';
+import { ShopifyError } from '@/lib/shopify/client';
+import { zustandStorage, StorageKeys } from '@/lib/storage';
+import { initialDiscountCodes } from '@/lib/promotions';
+import type { Cart, CartLine } from '@/lib/shopify/types';
+
+type CartState = {
+  cartId: string | null;
+  cart: Cart | null;
+  /** In-flight network work, for spinners on the checkout button. */
+  isMutating: boolean;
+  /** Line IDs currently being changed, so only that row shows a pending state. */
+  pendingLineIds: string[];
+  error: string | null;
+
+  addItem: (variantId: string, quantity?: number) => Promise<void>;
+  setLineQuantity: (lineId: string, quantity: number) => Promise<void>;
+  removeLine: (lineId: string) => Promise<void>;
+  applyDiscount: (code: string) => Promise<void>;
+  /** Re-fetch from Shopify. Call on app foreground and before checkout. */
+  refresh: () => Promise<void>;
+  /** Called after a successful checkout — the old cart is spent. */
+  reset: () => void;
+  clearError: () => void;
+};
+
+/** Recompute the header badge locally so it never lags the visible rows. */
+function totalQuantity(lines: CartLine[]): number {
+  return lines.reduce((sum, l) => sum + l.quantity, 0);
+}
+
+function message(err: unknown): string {
+  if (err instanceof ShopifyError) return err.message;
+  return 'Something went wrong. Please try again.';
+}
+
+export const useCart = create<CartState>()(
+  persist(
+    (set, get) => ({
+      cartId: null,
+      cart: null,
+      isMutating: false,
+      pendingLineIds: [],
+      error: null,
+
+      clearError: () => set({ error: null }),
+
+      reset: () => set({ cartId: null, cart: null, pendingLineIds: [], error: null }),
+
+      addItem: async (variantId, quantity = 1) => {
+        set({ isMutating: true, error: null });
+        try {
+          const { cartId } = get();
+          const cart = cartId
+            ? await api.addCartLine({ cartId, variantId, quantity })
+            : await api.createCart({
+                variantId,
+                quantity,
+                discountCodes: initialDiscountCodes(),
+              });
+          set({ cart, cartId: cart.id });
+        } catch (err) {
+          // A cart that expired server-side surfaces here; start a fresh one
+          // rather than trapping the user in a bag they can't add to.
+          if (err instanceof ShopifyError && err.status === 404) {
+            try {
+              const cart = await api.createCart({
+              variantId,
+              quantity,
+              discountCodes: initialDiscountCodes(),
+            });
+              set({ cart, cartId: cart.id });
+              return;
+            } catch (retryErr) {
+              set({ error: message(retryErr) });
+              return;
+            }
+          }
+          set({ error: message(err) });
+        } finally {
+          set({ isMutating: false });
+        }
+      },
+
+      setLineQuantity: async (lineId, quantity) => {
+        const { cartId, cart } = get();
+        if (!cartId || !cart) return;
+        if (quantity < 1) return get().removeLine(lineId);
+
+        const snapshot = cart;
+        const optimistic: Cart = {
+          ...cart,
+          lines: cart.lines.map((l) => (l.id === lineId ? { ...l, quantity } : l)),
+        };
+        set({
+          cart: { ...optimistic, totalQuantity: totalQuantity(optimistic.lines) },
+          pendingLineIds: [...get().pendingLineIds, lineId],
+          error: null,
+        });
+
+        try {
+          const updated = await api.updateCartLine({ cartId, lineId, quantity });
+          set({ cart: updated });
+        } catch (err) {
+          set({ cart: snapshot, error: message(err) });
+        } finally {
+          set({ pendingLineIds: get().pendingLineIds.filter((id) => id !== lineId) });
+        }
+      },
+
+      removeLine: async (lineId) => {
+        const { cartId, cart } = get();
+        if (!cartId || !cart) return;
+
+        const snapshot = cart;
+        const remaining = cart.lines.filter((l) => l.id !== lineId);
+        set({
+          cart: { ...cart, lines: remaining, totalQuantity: totalQuantity(remaining) },
+          pendingLineIds: [...get().pendingLineIds, lineId],
+          error: null,
+        });
+
+        try {
+          const updated = await api.removeCartLine({ cartId, lineId });
+          set({ cart: updated });
+        } catch (err) {
+          set({ cart: snapshot, error: message(err) });
+        } finally {
+          set({ pendingLineIds: get().pendingLineIds.filter((id) => id !== lineId) });
+        }
+      },
+
+      applyDiscount: async (code) => {
+        const { cartId, cart } = get();
+        if (!cartId) return;
+        set({ isMutating: true, error: null });
+        try {
+          const existing = cart?.discountCodes.map((d) => d.code) ?? [];
+          const codes = Array.from(new Set([...existing, code]));
+          const updated = await api.applyDiscountCodes({ cartId, codes });
+          set({ cart: updated });
+
+          // Shopify accepts the mutation but flags unknown codes as inapplicable.
+          const applied = updated.discountCodes.find((d) => d.code === code);
+          if (applied && !applied.applicable) {
+            set({ error: `Code ${code} can't be applied to this order.` });
+          }
+        } catch (err) {
+          set({ error: message(err) });
+        } finally {
+          set({ isMutating: false });
+        }
+      },
+
+      refresh: async () => {
+        const { cartId } = get();
+        if (!cartId) return;
+        try {
+          const cart = await api.fetchCart(cartId);
+          // null means Shopify expired or already completed this cart.
+          if (!cart) return get().reset();
+          set({ cart });
+        } catch {
+          // A failed background refresh keeps the cached cart. The user still
+          // sees their bag; checkout will surface any real problem.
+        }
+      },
+    }),
+    {
+      name: StorageKeys.cart,
+      storage: createJSONStorage(() => zustandStorage),
+      // Transient flags must not survive a restart, or the bag can come back
+      // stuck in a spinner.
+      partialize: (s) => ({ cartId: s.cartId, cart: s.cart }),
+    },
+  ),
+);
+
+/** Selector for the tab-bar badge. Kept narrow so unrelated cart writes don't re-render it. */
+export const selectCartCount = (s: CartState) => s.cart?.totalQuantity ?? 0;

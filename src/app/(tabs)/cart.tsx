@@ -1,0 +1,300 @@
+import { useEffect } from 'react';
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn, FadeOut, Layout } from 'react-native-reanimated';
+
+import { Text } from '@/components/ui/Text';
+import { Price } from '@/components/ui/Price';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/ErrorState';
+import { useTheme } from '@/theme/ThemeProvider';
+import { useCart } from '@/store/cart';
+import { useCheckout } from '@/lib/checkout';
+import { formatMoney } from '@/lib/format';
+import type { CartLine } from '@/lib/shopify/types';
+
+export default function CartScreen() {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const cart = useCart((s) => s.cart);
+  const error = useCart((s) => s.error);
+  const clearError = useCart((s) => s.clearError);
+  const refresh = useCart((s) => s.refresh);
+  const isMutating = useCart((s) => s.isMutating);
+
+  const { openCheckout, canCheckout } = useCheckout({
+    onCompleted: () => router.replace('/'),
+  });
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const lines = cart?.lines ?? [];
+  const appliedDiscounts = cart?.discountCodes.filter((d) => d.applicable) ?? [];
+
+  if (lines.length === 0) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.background,
+          paddingTop: insets.top,
+          justifyContent: 'center',
+        }}
+      >
+        <EmptyState
+          icon="bag-outline"
+          title="Your bag is empty"
+          detail="Browse the catalogue and add something you like."
+          action={{ label: 'Start shopping', onPress: () => router.push('/') }}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.background, paddingTop: insets.top }}>
+      <View style={{ paddingHorizontal: theme.layout.screenPadding, paddingVertical: theme.space.md }}>
+        <Text variant="h1">Your bag</Text>
+      </View>
+
+      {error ? (
+        <Animated.View
+          entering={FadeIn}
+          exiting={FadeOut}
+          style={{
+            marginHorizontal: theme.layout.screenPadding,
+            marginBottom: theme.space.md,
+            padding: theme.space.md,
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.colors.dangerSubtle,
+            flexDirection: 'row',
+            alignItems: 'center',
+          }}
+        >
+          <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
+          <Text variant="caption" style={{ flex: 1, marginLeft: theme.space.sm, color: theme.colors.danger }}>
+            {error}
+          </Text>
+          <Pressable onPress={clearError} hitSlop={8} accessibilityLabel="Dismiss error">
+            <Ionicons name="close" size={16} color={theme.colors.danger} />
+          </Pressable>
+        </Animated.View>
+      ) : null}
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: theme.layout.screenPadding,
+          paddingBottom: theme.space.xl,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {lines.map((line) => (
+          <CartLineRow key={line.id} line={line} />
+        ))}
+      </ScrollView>
+
+      {/* Summary + checkout */}
+      <View
+        style={{
+          paddingHorizontal: theme.layout.screenPadding,
+          paddingTop: theme.space.base,
+          paddingBottom: insets.bottom + theme.space.md,
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
+          backgroundColor: theme.colors.surfaceElevated,
+        }}
+      >
+        {appliedDiscounts.map((d) => (
+          <View
+            key={d.code}
+            style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.space.sm }}
+          >
+            <Ionicons name="pricetag" size={14} color={theme.colors.success} />
+            <Text variant="caption" style={{ marginLeft: 6, color: theme.colors.success }}>
+              {d.code} applied
+            </Text>
+          </View>
+        ))}
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.space.xs }}>
+          <Text variant="body" tone="secondary">
+            Subtotal
+          </Text>
+          <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatMoney(cart?.cost.subtotalAmount)}
+          </Text>
+        </View>
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.space.base }}>
+          <Text variant="h3">Total</Text>
+          <Text variant="price" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatMoney(cart?.cost.totalAmount)}
+          </Text>
+        </View>
+
+        <Text variant="caption" tone="tertiary" style={{ marginBottom: theme.space.md }}>
+          Shipping calculated at checkout. Cash on delivery available.
+        </Text>
+
+        <Button
+          label="Checkout"
+          variant="accent"
+          size="lg"
+          fullWidth
+          haptic="medium"
+          loading={isMutating}
+          disabled={!canCheckout}
+          onPress={() => void openCheckout()}
+        />
+      </View>
+    </View>
+  );
+}
+
+function CartLineRow({ line }: { line: CartLine }) {
+  const theme = useTheme();
+  const setQuantity = useCart((s) => s.setLineQuantity);
+  const removeLine = useCart((s) => s.removeLine);
+  const pending = useCart((s) => s.pendingLineIds.includes(line.id));
+
+  const variantLabel = line.merchandise.selectedOptions
+    .filter((o) => o.value !== 'Default Title')
+    .map((o) => o.value)
+    .join(' · ');
+
+  return (
+    <Animated.View
+      layout={Layout.springify()}
+      exiting={FadeOut.duration(150)}
+      style={{
+        flexDirection: 'row',
+        paddingVertical: theme.space.base,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border,
+        opacity: pending ? 0.55 : 1,
+      }}
+    >
+      <Image
+        source={line.merchandise.image?.url}
+        contentFit="cover"
+        transition={150}
+        cachePolicy="memory-disk"
+        style={{
+          width: 84,
+          height: 84,
+          borderRadius: theme.radius.md,
+          backgroundColor: theme.colors.surface,
+        }}
+      />
+
+      <View style={{ flex: 1, marginLeft: theme.space.md, justifyContent: 'space-between' }}>
+        <View>
+          <Text variant="callout" numberOfLines={2}>
+            {line.merchandise.product.title}
+          </Text>
+          {variantLabel ? (
+            <Text variant="caption" tone="tertiary" style={{ marginTop: 2 }}>
+              {variantLabel}
+            </Text>
+          ) : null}
+          <View style={{ marginTop: theme.space.sm }}>
+            <Price
+              price={line.cost.amountPerQuantity}
+              compareAt={line.cost.compareAtAmountPerQuantity}
+              size="sm"
+              showDiscountBadge={false}
+            />
+          </View>
+        </View>
+
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginTop: theme.space.sm,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.md,
+            }}
+          >
+            <Stepper
+              icon="remove"
+              label="Decrease quantity"
+              disabled={pending}
+              onPress={() => void setQuantity(line.id, line.quantity - 1)}
+            />
+            <View style={{ minWidth: 34, alignItems: 'center' }}>
+              {pending ? (
+                <ActivityIndicator size="small" color={theme.colors.textTertiary} />
+              ) : (
+                <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
+                  {line.quantity}
+                </Text>
+              )}
+            </View>
+            <Stepper
+              icon="add"
+              label="Increase quantity"
+              disabled={pending || !line.merchandise.availableForSale}
+              onPress={() => void setQuantity(line.id, line.quantity + 1)}
+            />
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${line.merchandise.product.title}`}
+            hitSlop={10}
+            disabled={pending}
+            onPress={() => void removeLine(line.id)}
+          >
+            <Ionicons name="trash-outline" size={18} color={theme.colors.textTertiary} />
+          </Pressable>
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
+
+function Stepper({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: 'add' | 'remove';
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons
+        name={icon}
+        size={16}
+        color={disabled ? theme.colors.textTertiary : theme.colors.textPrimary}
+      />
+    </Pressable>
+  );
+}
