@@ -1,0 +1,64 @@
+name: Main → production
+
+# Every push to `main` ships to the production channel.
+#
+# Same fingerprint gate as dev.yml: native changes produce a new AAB,
+# JS-only changes go out as an over-the-air update to existing installs.
+#
+# Deliberately does NOT auto-submit to Google Play. Submission needs a Play
+# Console service-account key that is not configured yet, and pushing to a live
+# listing should be a decision, not a side effect of merging. To enable it once
+# the key exists, uncomment `submit_android_build` below — `eas.json` already
+# targets the internal track with `releaseStatus: draft`, so even then nothing
+# reaches customers without a manual promote.
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  typecheck:
+    name: Typecheck
+    steps:
+      - run: npx tsc --noEmit
+
+  fingerprint:
+    name: Fingerprint
+    needs: [typecheck]
+    type: fingerprint
+    environment: production
+
+  get_android_build:
+    name: Check for existing Android build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: production
+
+  build_android:
+    name: Build Android app bundle
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  publish_android_update:
+    name: Publish production update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    params:
+      branch: production
+      platform: android
+
+  # Uncomment once a Google Play service-account key is set up:
+  #
+  # submit_android_build:
+  #   name: Submit to Google Play (internal track, draft)
+  #   needs: [build_android]
+  #   type: submit
+  #   params:
+  #     build_id: ${{ needs.build_android.outputs.build_id }}

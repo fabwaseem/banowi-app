@@ -1,0 +1,57 @@
+name: Dev → preview
+
+# Every push to `dev` ships to the internal preview channel.
+#
+# The fingerprint gate is the important part: a full Android build takes ~15
+# minutes, an over-the-air update takes ~1. Most commits touch only JS, so this
+# fingerprints the project first and rebuilds *only* when native code actually
+# changed (a new native module, a plugin, an app.json native field). Everything
+# else goes out as an OTA update to the existing build.
+#
+# That gate is also what prevents shipping JS to a client that lacks the native
+# code it needs — the failure mode that produces
+# "Can't find ViewManager 'ViewManagerAdapter_ExpoLinearGradient'".
+
+on:
+  push:
+    branches: ['dev']
+
+jobs:
+  typecheck:
+    name: Typecheck
+    steps:
+      - run: npx tsc --noEmit
+
+  fingerprint:
+    name: Fingerprint
+    needs: [typecheck]
+    type: fingerprint
+    environment: preview
+
+  get_android_build:
+    name: Check for existing Android build
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: preview
+
+  # Native code changed — no existing build matches this fingerprint.
+  build_android:
+    name: Build Android preview APK
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview
+
+  # A matching build already exists — JS-only change, so just push an update.
+  publish_android_update:
+    name: Publish preview update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    params:
+      branch: preview
+      platform: android
