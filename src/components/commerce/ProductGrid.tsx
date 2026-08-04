@@ -38,11 +38,21 @@ export function ProductGrid({
 
   const gutter = theme.layout.screenPadding;
   const gap = theme.space.md;
-  const cardWidth = (width - gutter * 2 - gap * (COLUMNS - 1)) / COLUMNS;
+
+  // FlashList splits the row into equal cells, so the card has to be narrower
+  // than its cell and then pinned to the outside edge — left column left, right
+  // column right. Sizing the card to `cell - gap` instead and letting it sit
+  // left in both cells leaves a lopsided margin down the right of the screen.
+  const cellWidth = (width - gutter * 2) / COLUMNS;
+  const cardWidth = cellWidth - gap / 2;
 
   const renderItem = useCallback(
-    ({ item }: { item: ProductCardData }) => <ProductCard product={item} width={cardWidth} />,
-    [cardWidth],
+    ({ item, index }: { item: ProductCardData; index: number }) => (
+      <View style={{ width: cellWidth, alignItems: index % COLUMNS === 0 ? 'flex-start' : 'flex-end' }}>
+        <ProductCard product={item} width={cardWidth} />
+      </View>
+    ),
+    [cardWidth, cellWidth],
   );
 
   if (isLoading) {
@@ -53,7 +63,8 @@ export function ProductGrid({
           style={{
             flexDirection: 'row',
             flexWrap: 'wrap',
-            gap,
+            columnGap: gap,
+            rowGap: theme.space.xl,
             paddingHorizontal: gutter,
             paddingTop: theme.space.base,
           }}

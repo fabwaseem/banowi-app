@@ -4,7 +4,20 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_SHOPIFY_STORE_DOMAIN": "tviuey-xk.myshopify.com",
+        "EXPO_PUBLIC_SHOPIFY_STOREFRONT_TOKEN": "4bb20dc3b847ed8368b1b250187b5cc8",
+        "EXPO_PUBLIC_SHOPIFY_API_VERSION": "2026-07",
+        "EXPO_PUBLIC_STORE_CURRENCY": "PKR",
+        "EXPO_PUBLIC_WELCOME_DISCOUNT_CODE": "APPWELCOME",
+        "EXPO_PUBLIC_WELCOME_DISCOUNT_KIND": "amount",
+        "EXPO_PUBLIC_WELCOME_DISCOUNT_VALUE": "200",
+        "EXPO_PUBLIC_SUPPORT_WHATSAPP": ""
+      }
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
       "android": {
@@ -13,6 +26,7 @@
       }
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
       "channel": "preview",
       "android": {
@@ -20,6 +34,7 @@
       }
     },
     "production": {
+      "extends": "base",
       "channel": "production",
       "autoIncrement": true,
       "android": {

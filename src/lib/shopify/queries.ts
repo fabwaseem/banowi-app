@@ -52,6 +52,13 @@ export const CART_FRAGMENT = /* GraphQL */ `
       code
       applicable
     }
+    # What Shopify actually took off. This is the number to show the buyer —
+    # the app's configured label is only marketing copy and can drift.
+    discountAllocations {
+      discountedAmount {
+        ...Money
+      }
+    }
     cost {
       subtotalAmount {
         ...Money

@@ -93,10 +93,19 @@ npx expo start --dev-client
 
 ## Not built yet
 
-- **Push notifications** — `expo-notifications` is installed and the Android
-  permission is declared, but there is no token registration or send pipeline.
-  This is the main retention feature and the strongest argument for the app
-  existing at all.
+- **Push notifications** — deferred until the NestJS backend exists. This is
+  the main retention feature and the strongest argument for the app existing at
+  all. Two things to get right when it lands:
+  - On Android 13+ the OS permission prompt does not appear until at least one
+    notification channel has been created, so channels must be registered
+    first.
+  - Ask for permission only from a user action (an Account toggle, or straight
+    after a successful checkout) — never on first launch. You get one prompt
+    per install and a denial can only be undone in system settings.
+  - To notify the right device without customer accounts, stamp the push token
+    onto the cart as a `_pushToken` attribute; Shopify carries cart attributes
+    through to the order's `note_attributes`, where an order webhook can read
+    it. `createCart` in `src/lib/shopify/api.ts` already accepts `attributes`.
 - **Customer accounts** — needs the Customer Account API and an OAuth redirect.
   The Account tab currently links to the website and WhatsApp instead.
 - **Wishlist** — storage key is reserved, no UI.

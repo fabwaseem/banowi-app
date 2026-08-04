@@ -114,6 +114,10 @@ export type CartDiscountCode = {
   applicable: boolean;
 };
 
+export type CartDiscountAllocation = {
+  discountedAmount: MoneyV2;
+};
+
 export type Cart = {
   id: string;
   /** The URL handed to Checkout Kit. Never open this in a plain WebView. */
@@ -121,6 +125,7 @@ export type Cart = {
   totalQuantity: number;
   lines: CartLine[];
   discountCodes: CartDiscountCode[];
+  discountAllocations: CartDiscountAllocation[];
   /**
    * Tax and duty are intentionally absent: Shopify deprecated
    * `CartCost.totalTaxAmount`/`totalDutyAmount`. Final totals are settled in

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeOut, Layout } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/Text';
 import { Price } from '@/components/ui/Price';
@@ -37,6 +37,14 @@ export default function CartScreen() {
 
   const lines = cart?.lines ?? [];
   const appliedDiscounts = cart?.discountCodes.filter((d) => d.applicable) ?? [];
+
+  // Sum what Shopify actually deducted, rather than restating the advertised
+  // offer — the two can disagree if the discount is edited in the admin.
+  const savedAmount = cart?.discountAllocations.reduce(
+    (sum, a) => sum + Number(a.discountedAmount.amount),
+    0,
+  );
+  const currencyCode = cart?.cost.totalAmount.currencyCode ?? 'PKR';
 
   if (lines.length === 0) {
     return (
@@ -132,6 +140,20 @@ export default function CartScreen() {
           </Text>
         </View>
 
+        {savedAmount && savedAmount > 0 ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.space.xs }}>
+            <Text variant="body" style={{ color: theme.colors.success }}>
+              App discount
+            </Text>
+            <Text
+              variant="bodyMedium"
+              style={{ color: theme.colors.success, fontVariant: ['tabular-nums'] }}
+            >
+              −{formatMoney({ amount: String(savedAmount), currencyCode })}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: theme.space.base }}>
           <Text variant="h3">Total</Text>
           <Text variant="price" style={{ fontVariant: ['tabular-nums'] }}>
@@ -171,7 +193,7 @@ function CartLineRow({ line }: { line: CartLine }) {
 
   return (
     <Animated.View
-      layout={Layout.springify()}
+      layout={LinearTransition.springify()}
       exiting={FadeOut.duration(150)}
       style={{
         flexDirection: 'row',

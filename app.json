@@ -7,7 +7,9 @@
     "icon": "./assets/icon.png",
     "scheme": "banowi",
     "userInterfaceStyle": "automatic",
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.banowi.shop",
@@ -24,13 +26,20 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.POST_NOTIFICATIONS"],
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "banowi.com" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "banowi.com"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -51,19 +60,20 @@
           "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#003159",
-          "dark": { "backgroundColor": "#0B1220" }
-        }
-      ],
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/android-icon-monochrome.png",
-          "color": "#1090D9"
+          "dark": {
+            "backgroundColor": "#0B1220"
+          }
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "b6ea9f1b-05f8-404e-81f8-df208de38713"
+      }
     }
   }
 }

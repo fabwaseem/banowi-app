@@ -1,12 +1,13 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCart, selectCartCount } from '@/store/cart';
 
 export default function TabsLayout() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const cartCount = useCart(selectCartCount);
 
   return (
@@ -15,10 +16,15 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textTertiary,
+        // Edge-to-edge is always on in SDK 57, so content draws behind the
+        // system navigation bar. Padding by the real inset rather than a
+        // per-platform guess keeps the icons clear of the Android gesture pill
+        // and the iPhone home indicator alike.
         tabBarStyle: {
           backgroundColor: theme.colors.background,
           borderTopColor: theme.colors.border,
-          height: theme.layout.tabBarHeight + (Platform.OS === 'ios' ? 26 : 8),
+          height: theme.layout.tabBarHeight + insets.bottom,
+          paddingBottom: insets.bottom,
           paddingTop: 6,
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },

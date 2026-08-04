@@ -15,8 +15,19 @@ import { useCollections } from '@/lib/shopify/hooks';
 import { useWelcomeDiscount } from '@/lib/promotions';
 import { isConfigured } from '@/lib/shopify/client';
 
-/** Rails shown first, in this order, when the store has these collections. */
-const PRIORITY_HANDLES = ['best-sellers', 'deals-bundles', 'new-arrivals', 'electronics'];
+/**
+ * Rails shown first, in this order, when the store has these collections.
+ * Handles verified against the live store — note it is `tech-electronics`,
+ * not `electronics`.
+ */
+const PRIORITY_HANDLES = [
+  'best-sellers',
+  'trending',
+  'deals-bundles',
+  'new-arrivals',
+  'featured-items',
+  'tech-electronics',
+];
 
 export default function HomeScreen() {
   const theme = useTheme();
