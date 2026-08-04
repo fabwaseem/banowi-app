@@ -253,6 +253,17 @@ export async function removeCartLine(args: { cartId: string; lineId: string }): 
   return unwrap(data.cartLinesRemove, 'Removing the item');
 }
 
+export async function updateCartAttributes(args: {
+  cartId: string;
+  attributes: { key: string; value: string }[];
+}): Promise<Cart> {
+  const data = await storefront<{ cartAttributesUpdate: CartMutationResult }>(
+    Q.CART_ATTRIBUTES_UPDATE,
+    { cartId: args.cartId, attributes: args.attributes },
+  );
+  return unwrap(data.cartAttributesUpdate, 'Updating your bag');
+}
+
 export async function applyDiscountCodes(args: {
   cartId: string;
   codes: string[];

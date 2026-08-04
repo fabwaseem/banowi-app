@@ -48,6 +48,13 @@ export const CART_FRAGMENT = /* GraphQL */ `
     id
     checkoutUrl
     totalQuantity
+    # Read back so syncPushToken can tell whether the device is already
+    # tagged, and can preserve any other attributes when it rewrites the list.
+    # (No backticks in here — this is inside a template literal.)
+    attributes {
+      key
+      value
+    }
     discountCodes {
       code
       applicable
@@ -363,6 +370,22 @@ export const CART_DISCOUNT_CODES_UPDATE = /* GraphQL */ `
   # rejected by the schema at request time, not at build time.
   mutation CartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!) {
     cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {
+      cart {
+        ...CartParts
+      }
+      userErrors {
+        field
+        message
+        code
+      }
+    }
+  }
+  ${CART_FRAGMENT}
+`;
+
+export const CART_ATTRIBUTES_UPDATE = /* GraphQL */ `
+  mutation CartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
       cart {
         ...CartParts
       }

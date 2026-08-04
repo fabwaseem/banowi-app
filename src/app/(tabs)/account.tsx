@@ -1,42 +1,48 @@
-import { View, ScrollView, Pressable, Linking } from 'react-native';
+import { View, ScrollView, Pressable, Linking, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 
 import { Text } from '@/components/ui/Text';
+import { ListSection, ListRow } from '@/components/ui/ListRow';
+import { RecentsRail } from '@/components/commerce/RecentsRail';
 import { useTabBarSpace } from '@/components/navigation/useTabBarSpace';
 import { useTheme } from '@/theme/ThemeProvider';
-import { useThemePreference, type ThemePreference } from '@/theme/ThemeProvider';
 import { useWelcomeDiscount } from '@/lib/promotions';
 import { useWishlist, selectWishlistCount } from '@/store/wishlist';
+import { useCart, selectCartCount } from '@/store/cart';
+import { useRecents } from '@/store/recents';
 
 const STORE_URL = 'https://banowi.com';
 const WHATSAPP_NUMBER = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP ?? '';
 
 /**
- * Account tab.
+ * Account — the shopper's own corner of the app.
  *
- * Customer login is intentionally not here yet — it needs the Customer Account
- * API and an OAuth redirect, which is its own piece of work. Order lookup goes
- * to WhatsApp, which is how this store already handles COD confirmations.
+ * App preferences live in `/settings` now; what is left here is their stuff:
+ * saved items, what they were looking at, their orders and how to get help.
+ *
+ * There is no sign-in yet. Rather than show a disabled button for it, the
+ * header states plainly that no account is needed — which is true, because
+ * this store is cash on delivery and checkout never asks anyone to register.
  */
 export default function AccountScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  const preference = useThemePreference((s) => s.preference);
-  const setPreference = useThemePreference((s) => s.setPreference);
   const router = useRouter();
+
   const welcome = useWelcomeDiscount();
   const wishlistCount = useWishlist(selectWishlistCount);
+  const cartCount = useCart(selectCartCount);
+  const recentsCount = useRecents((s) => s.items.length);
 
   const openWhatsApp = async () => {
     if (!WHATSAPP_NUMBER) return;
     const url = `https://wa.me/${WHATSAPP_NUMBER}`;
-    const supported = await Linking.canOpenURL(url);
-    if (supported) await Linking.openURL(url);
+    if (await Linking.canOpenURL(url)) await Linking.openURL(url);
   };
 
   return (
@@ -46,150 +52,168 @@ export default function AccountScreen() {
         paddingTop: insets.top + theme.space.md,
         paddingBottom: tabBarSpace + theme.space.base,
       }}
+      showsVerticalScrollIndicator={false}
     >
-      <Text variant="h1" style={{ paddingHorizontal: theme.layout.screenPadding }}>
-        Account
-      </Text>
+      <View style={{ paddingHorizontal: theme.layout.screenPadding }}>
+        <Text variant="h1">Account</Text>
+      </View>
 
-      {welcome.isEligible ? (
-        <View
-          style={{
-            margin: theme.layout.screenPadding,
-            padding: theme.space.base,
-            borderRadius: theme.radius.lg,
-            backgroundColor: theme.colors.primarySubtle,
-          }}
-        >
-          <Text variant="bodyMedium" style={{ color: theme.colors.primary }}>
-            Your welcome offer is active
-          </Text>
-          <Text variant="caption" tone="secondary" style={{ marginTop: 4 }}>
-            {welcome.label}. Code {welcome.code} is applied to your first order.
-          </Text>
+      {/* Identity card. Doubles as the welcome-offer slot while the offer is
+          live, so an eligible shopper sees it the moment they land here. */}
+      <LinearGradient
+        colors={theme.gradients.brand}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          margin: theme.layout.screenPadding,
+          borderRadius: theme.radius.xl,
+          padding: theme.space.base,
+          ...theme.elevation(2),
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={styles.avatar}>
+            <Ionicons name="person" size={24} color="#FFFFFF" />
+          </View>
+          <View style={{ flex: 1, marginLeft: theme.space.md }}>
+            <Text variant="h3" style={{ color: '#FFFFFF' }}>
+              Welcome to Banowi
+            </Text>
+            <Text variant="caption" style={{ color: 'rgba(255,255,255,0.85)', marginTop: 2 }}>
+              No account needed — we deliver cash on delivery.
+            </Text>
+          </View>
         </View>
-      ) : null}
 
-      <Section title="Appearance">
-        <View style={{ flexDirection: 'row', gap: theme.space.sm, paddingHorizontal: theme.layout.screenPadding }}>
-          {(['system', 'light', 'dark'] as ThemePreference[]).map((option) => {
-            const isActive = preference === option;
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isActive }}
-                onPress={() => setPreference(option)}
-                style={{
-                  flex: 1,
-                  paddingVertical: theme.space.md,
-                  borderRadius: theme.radius.md,
-                  alignItems: 'center',
-                  backgroundColor: isActive ? theme.colors.primary : theme.colors.surface,
-                }}
-              >
-                <Text
-                  variant="caption"
-                  style={{ color: isActive ? theme.colors.onPrimary : theme.colors.textSecondary }}
-                >
-                  {option[0]!.toUpperCase() + option.slice(1)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Section>
+        {welcome.isEligible ? (
+          <View style={styles.offerStrip}>
+            <Ionicons name="gift" size={15} color="#FFFFFF" />
+            <Text variant="caption" style={{ color: '#FFFFFF', flex: 1 }}>
+              {welcome.label} with code {welcome.code}
+            </Text>
+          </View>
+        ) : null}
+      </LinearGradient>
 
-      <Section title="Shopping">
-        <Row
-          icon="heart-outline"
-          label={wishlistCount > 0 ? `Saved items (${wishlistCount})` : 'Saved items'}
+      {/* Quick stats — each one is a shortcut, not just a number. */}
+      <View style={[styles.stats, { paddingHorizontal: theme.layout.screenPadding }]}>
+        <StatTile
+          icon="heart"
+          label="Saved"
+          value={wishlistCount}
           onPress={() => router.push('/wishlist')}
         />
-      </Section>
+        <StatTile
+          icon="bag-handle"
+          label="In bag"
+          value={cartCount}
+          onPress={() => router.push('/cart')}
+        />
+        <StatTile
+          icon="time"
+          label="Viewed"
+          value={recentsCount}
+          onPress={() => router.push('/search')}
+        />
+      </View>
 
-      <Section title="Help">
-        {WHATSAPP_NUMBER ? (
-          <Row icon="logo-whatsapp" label="Chat on WhatsApp" onPress={openWhatsApp} />
-        ) : null}
-        <Row
+      <ListSection title="Orders">
+        <ListRow
           icon="cube-outline"
           label="Track an order"
+          detail="Opens your order status on banowi.com"
           onPress={() => WebBrowser.openBrowserAsync(`${STORE_URL}/pages/track-order`)}
         />
-        <Row
+        <ListRow
           icon="refresh-outline"
           label="Returns & refunds"
+          detail="7-day returns on most items"
           onPress={() => WebBrowser.openBrowserAsync(`${STORE_URL}/policies/refund-policy`)}
+          last
         />
-        <Row
+      </ListSection>
+
+      <ListSection title="Help">
+        {WHATSAPP_NUMBER ? (
+          <ListRow
+            icon="logo-whatsapp"
+            label="Chat on WhatsApp"
+            detail="Fastest way to reach us"
+            onPress={openWhatsApp}
+          />
+        ) : null}
+        <ListRow
           icon="car-outline"
-          label="Shipping policy"
+          label="Shipping & delivery"
           onPress={() => WebBrowser.openBrowserAsync(`${STORE_URL}/policies/shipping-policy`)}
         />
-        <Row
-          icon="document-text-outline"
-          label="Privacy policy"
-          onPress={() => WebBrowser.openBrowserAsync(`${STORE_URL}/policies/privacy-policy`)}
+        <ListRow
+          icon="settings-outline"
+          label="Settings"
+          detail="Appearance, notifications, data"
+          onPress={() => router.push('/settings')}
+          last
         />
-      </Section>
+      </ListSection>
 
-      <Text
-        variant="caption"
-        tone="tertiary"
-        align="center"
-        style={{ marginTop: theme.space.xl }}
-      >
-        Banowi v{Constants.expoConfig?.version ?? '1.0.0'}
-      </Text>
+      <RecentsRail style={{ marginTop: theme.space.xxl }} />
     </ScrollView>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const theme = useTheme();
-  return (
-    <View style={{ marginTop: theme.space.xl }}>
-      <Text
-        variant="overline"
-        tone="tertiary"
-        style={{ paddingHorizontal: theme.layout.screenPadding, marginBottom: theme.space.md }}
-      >
-        {title.toUpperCase()}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-function Row({
+function StatTile({
   icon,
   label,
+  value,
   onPress,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  value: number;
   onPress: () => void;
 }) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={`${label}, ${value} ${value === 1 ? 'item' : 'items'}`}
       onPress={onPress}
       style={{
-        flexDirection: 'row',
+        flex: 1,
         alignItems: 'center',
-        paddingHorizontal: theme.layout.screenPadding,
         paddingVertical: theme.space.base,
-        borderBottomWidth: 1,
-        borderBottomColor: theme.colors.border,
+        borderRadius: theme.radius.lg,
+        backgroundColor: theme.colors.surface,
       }}
     >
-      <Ionicons name={icon} size={20} color={theme.colors.textSecondary} />
-      <Text variant="body" style={{ flex: 1, marginLeft: theme.space.md }}>
+      <Ionicons name={icon} size={19} color={theme.colors.primary} />
+      <Text variant="h3" style={{ marginTop: 6, fontVariant: ['tabular-nums'] }}>
+        {value}
+      </Text>
+      <Text variant="caption" tone="tertiary">
         {label}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={theme.colors.textTertiary} />
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offerStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.28)',
+  },
+  stats: { flexDirection: 'row', gap: 10 },
+});

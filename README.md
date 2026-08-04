@@ -92,24 +92,33 @@ npx expo start --dev-client
 | `src/lib/promotions.ts` | App-exclusive welcome discount. |
 | `src/store/cart.ts` | Cart state with optimistic quantity updates. |
 
+## Push notifications
+
+The device half is built (`src/lib/notifications.ts`). **Nothing sends a push
+yet** — that still needs the backend. What exists now:
+
+- Android channels (`orders`, `offers`) are registered *before* the permission
+  request, because on Android 13+ the OS dialog never appears otherwise.
+- Permission is only ever requested from the Settings toggle. One prompt per
+  install, and a denial is only reversible in system settings, so it is never
+  spent on launch.
+- The Expo push token is stamped onto the cart as a `_pushToken` attribute, and
+  Shopify carries that through to the order's `note_attributes` where a webhook
+  can read it. `syncPushToken` in `src/store/cart.ts` also back-fills a cart
+  that already existed when the shopper opted in, and strips the token again if
+  they opt out.
+
+To actually deliver: upload FCM credentials to EAS, then have the backend read
+`note_attributes` off the order webhook and POST to Expo's push API.
+
 ## Not built yet
 
-- **Push notifications** — deferred until the NestJS backend exists. This is
-  the main retention feature and the strongest argument for the app existing at
-  all. Two things to get right when it lands:
-  - On Android 13+ the OS permission prompt does not appear until at least one
-    notification channel has been created, so channels must be registered
-    first.
-  - Ask for permission only from a user action (an Account toggle, or straight
-    after a successful checkout) — never on first launch. You get one prompt
-    per install and a denial can only be undone in system settings.
-  - To notify the right device without customer accounts, stamp the push token
-    onto the cart as a `_pushToken` attribute; Shopify carries cart attributes
-    through to the order's `note_attributes`, where an order webhook can read
-    it. `createCart` in `src/lib/shopify/api.ts` already accepts `attributes`.
-- **Customer accounts** — needs the Customer Account API and an OAuth redirect.
-  The Account tab currently links to the website and WhatsApp instead.
-- **Order tracking in-app** — currently opens the website.
+- **Customer accounts** — needs a Customer Account API client ID and an OAuth
+  redirect configured in the Shopify admin (Headless channel). `expo-secure-store`
+  is already installed to hold the refresh token. The Account tab states that no
+  account is needed rather than showing a dead sign-in button.
+- **Order tracking in-app** — blocked on the above. The Storefront API has no
+  unauthenticated order lookup, so "Track an order" opens the website.
 
 ## Commands
 

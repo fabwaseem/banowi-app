@@ -124,6 +124,12 @@ export type Cart = {
   checkoutUrl: string;
   totalQuantity: number;
   lines: CartLine[];
+  /**
+   * Free-form key/value pairs Shopify carries through to the order's
+   * `note_attributes`. Used to tag the cart with the device's push token —
+   * see `lib/notifications`.
+   */
+  attributes: { key: string; value: string }[];
   discountCodes: CartDiscountCode[];
   discountAllocations: CartDiscountAllocation[];
   /**

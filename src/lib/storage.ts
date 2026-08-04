@@ -32,4 +32,5 @@ export const StorageKeys = {
   /** Set once the app-exclusive welcome discount has been consumed. */
   welcomeDiscountUsed: 'banowi.welcomeDiscountUsed',
   onboardingSeen: 'banowi.onboardingSeen',
+  pushNotifications: 'banowi.pushNotifications',
 } as const;

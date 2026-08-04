@@ -17,6 +17,7 @@ import * as api from '@/lib/shopify/api';
 import { ShopifyError } from '@/lib/shopify/client';
 import { zustandStorage, StorageKeys } from '@/lib/storage';
 import { initialDiscountCodes } from '@/lib/promotions';
+import { pushCartAttributes, PUSH_TOKEN_ATTRIBUTE } from '@/lib/notifications';
 import type { Cart, CartLine } from '@/lib/shopify/types';
 
 type CartState = {
@@ -42,6 +43,14 @@ type CartState = {
   /** Called after a successful checkout — the old cart is spent. */
   reset: () => void;
   clearError: () => void;
+  /**
+   * Stamps the push token onto an existing cart.
+   *
+   * `createCart` carries the token for carts opened after notifications were
+   * enabled, but a shopper who fills a bag first and enables them second would
+   * otherwise place an order with no token on it. Called when the toggle flips.
+   */
+  syncPushToken: () => Promise<void>;
 };
 
 /** Recompute the header badge locally so it never lags the visible rows. */
@@ -140,6 +149,10 @@ export const useCart = create<CartState>()(
                 variantId,
                 quantity,
                 discountCodes: initialDiscountCodes(),
+                // Rides through to the order's note_attributes, which is how a
+                // webhook will know which device to notify. Empty unless the
+                // shopper turned notifications on.
+                attributes: pushCartAttributes(),
               });
           settle({ cart: await withWelcomeDiscount(cart), cartId: cart.id });
         } catch (err) {
@@ -151,6 +164,10 @@ export const useCart = create<CartState>()(
                 variantId,
                 quantity,
                 discountCodes: initialDiscountCodes(),
+                // Rides through to the order's note_attributes, which is how a
+                // webhook will know which device to notify. Empty unless the
+                // shopper turned notifications on.
+                attributes: pushCartAttributes(),
               });
               settle({ cart, cartId: cart.id });
               return;
@@ -231,6 +248,31 @@ export const useCart = create<CartState>()(
           set({ error: message(err) });
         } finally {
           set({ isMutating: false });
+        }
+      },
+
+      syncPushToken: async () => {
+        const { cartId, cart } = get();
+        if (!cartId) return;
+
+        const wanted = pushCartAttributes();
+        const existing = cart?.attributes ?? [];
+        const current = existing.find((a) => a.key === PUSH_TOKEN_ATTRIBUTE)?.value ?? null;
+        const next = wanted[0]?.value ?? null;
+        if (current === next) return;
+
+        // Preserve anything else already on the cart — this mutation replaces
+        // the whole attribute list rather than merging into it.
+        const others = existing.filter((a) => a.key !== PUSH_TOKEN_ATTRIBUTE);
+        try {
+          const updated = await api.updateCartAttributes({
+            cartId,
+            attributes: [...others, ...wanted],
+          });
+          set({ cart: updated });
+        } catch {
+          // Best effort. Failing to tag the cart must never surface as an
+          // error on a settings screen.
         }
       },
 

@@ -312,20 +312,10 @@ function CartLineRow({ line }: { line: CartLine }) {
           swipeRef.current?.close();
         }}
         renderRightActions={() => (
-          <SwipeBackdrop
-            icon="heart"
-            label="Save for later"
-            background={theme.colors.navy}
-            align="flex-end"
-          />
+          <SwipeBackdrop icon="heart" label="Save for later" background={theme.colors.navy} />
         )}
         renderLeftActions={() => (
-          <SwipeBackdrop
-            icon="trash"
-            label="Remove"
-            background={theme.colors.danger}
-            align="flex-start"
-          />
+          <SwipeBackdrop icon="trash" label="Remove" background={theme.colors.danger} />
         )}
       >
         <Animated.View
@@ -459,33 +449,34 @@ function Stepper({
  * What sits behind a row mid-swipe.
  *
  * Deliberately not pressable: the gesture commits on release, so a button
- * here would be a target that never needs hitting. It is aligned to the edge
- * the swipe comes from, so the icon stays visible from the first few pixels
- * of the drag rather than appearing only once the row is most of the way over.
+ * here would be a target that never needs hitting.
+ *
+ * The fixed width matters. Swipeable measures each panel to decide how far
+ * that side opens, and a `flex: 1` panel resolves to the full row width — so
+ * both panels then span the row, the right-hand one paints over the left, and
+ * swiping right reveals the blank far end of the *save* panel instead of the
+ * remove panel. With `overshoot` off, the row cannot travel past this width,
+ * so a fixed size leaves no gap at the edge either.
  */
 function SwipeBackdrop({
   icon,
   label,
   background,
-  align,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   background: string;
-  align: 'flex-start' | 'flex-end';
 }) {
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.swipeBackdrop, { backgroundColor: background, alignItems: align }]}
+      style={[styles.swipeBackdrop, { backgroundColor: background }]}
     >
-      <View style={styles.swipeBackdropInner}>
-        <Ionicons name={icon} size={20} color="#FFFFFF" />
-        <Text variant="caption" style={{ color: '#FFFFFF', marginTop: 4 }}>
-          {label}
-        </Text>
-      </View>
+      <Ionicons name={icon} size={20} color="#FFFFFF" />
+      <Text variant="caption" align="center" style={{ color: '#FFFFFF', marginTop: 4 }}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -538,8 +529,11 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  // Stretches to whatever the drag exposes, so there is never a bare gap
-  // between the panel and the edge of the screen on a long swipe.
-  swipeBackdrop: { flex: 1, justifyContent: 'center' },
-  swipeBackdropInner: { width: 96, alignItems: 'center' },
+  swipeBackdrop: {
+    width: 104,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
 });
