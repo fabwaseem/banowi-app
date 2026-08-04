@@ -1,10 +1,22 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, View, Pressable, useWindowDimensions } from 'react-native';
+import { View, Pressable, useWindowDimensions, StyleSheet, ScrollView } from 'react-native';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import Animated, {
+  FadeIn,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  interpolate,
+  Extrapolation,
+  withSequence,
+  withTiming,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/Text';
 import { Price } from '@/components/ui/Price';
@@ -15,6 +27,8 @@ import { ProductCard } from '@/components/commerce/ProductCard';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useProduct, useRecommendations } from '@/lib/shopify/hooks';
 import { useCart } from '@/store/cart';
+import { useWishlist, selectIsWishlisted } from '@/store/wishlist';
+import { formatMoney } from '@/lib/format';
 import type { ProductVariant } from '@/lib/shopify/types';
 
 export default function ProductScreen() {
@@ -29,24 +43,48 @@ export default function ProductScreen() {
 
   const addItem = useCart((s) => s.addItem);
   const isMutating = useCart((s) => s.isMutating);
+  const cartCount = useCart((s) => s.cart?.totalQuantity ?? 0);
+
+  const isWishlisted = useWishlist(selectIsWishlisted(product?.id ?? ''));
+  const toggleWishlist = useWishlist((s) => s.toggle);
 
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [added, setAdded] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
+
+  const scrollY = useSharedValue(0);
+  const heartScale = useSharedValue(1);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  const IMAGE_HEIGHT = width;
 
   /**
-   * Resolve the chosen variant. Single-variant products (most of this catalog)
-   * skip selection entirely — forcing a "Title: Default Title" chip onto a
-   * simple product is the classic Shopify-app tell.
+   * Parallax: the gallery scrolls at half speed and over-scales when pulled
+   * down, which is the standard iOS product-detail feel.
    */
+  const galleryStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(scrollY.value, [-IMAGE_HEIGHT, 0, IMAGE_HEIGHT], [-IMAGE_HEIGHT / 2, 0, IMAGE_HEIGHT * 0.5], Extrapolation.CLAMP) },
+      { scale: interpolate(scrollY.value, [-IMAGE_HEIGHT, 0], [2.2, 1], Extrapolation.CLAMP) },
+    ],
+  }));
+
+  const headerStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [IMAGE_HEIGHT - 160, IMAGE_HEIGHT - 80], [0, 1], Extrapolation.CLAMP),
+  }));
+
+  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: heartScale.value }] }));
+
   const activeVariant: ProductVariant | null = useMemo(() => {
     if (!product) return null;
     if (product.variants.length === 1) return product.variants[0] ?? null;
-
-    const match = product.variants.find((v) =>
-      v.selectedOptions.every((o) => selected[o.name] === o.value),
+    return (
+      product.variants.find((v) => v.selectedOptions.every((o) => selected[o.name] === o.value)) ??
+      null
     );
-    return match ?? null;
   }, [product, selected]);
 
   const needsSelection = Boolean(product && product.variants.length > 1 && !activeVariant);
@@ -54,7 +92,6 @@ export default function ProductScreen() {
 
   const gallery = useMemo(() => {
     if (!product) return [];
-    // Lead with the selected variant's own image when it has one.
     const variantImage = activeVariant?.image?.url;
     const urls = product.images.map((i) => i.url);
     if (variantImage && !urls.includes(variantImage)) return [variantImage, ...urls];
@@ -63,9 +100,9 @@ export default function ProductScreen() {
 
   async function handleAdd() {
     if (!activeVariant) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     await addItem(activeVariant.id, 1);
-    const failed = useCart.getState().error;
-    if (!failed) {
+    if (!useCart.getState().error) {
       setAdded(true);
       setTimeout(() => setAdded(false), 1800);
     }
@@ -82,10 +119,10 @@ export default function ProductScreen() {
   if (isLoading || !product) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-        <Skeleton width={width} height={width} radius={0} />
+        <Skeleton width={width} height={IMAGE_HEIGHT} radius={0} />
         <View style={{ padding: theme.layout.screenPadding, gap: theme.space.md }}>
           <Skeleton width="70%" height={22} />
-          <Skeleton width="40%" height={26} />
+          <Skeleton width="40%" height={28} />
           <Skeleton width="100%" height={14} />
           <Skeleton width="90%" height={14} />
         </View>
@@ -93,17 +130,70 @@ export default function ProductScreen() {
     );
   }
 
-  return (
-    <>
-      <Stack.Screen options={{ title: '' }} />
+  const displayPrice = activeVariant?.price ?? product.priceRange.minVariantPrice;
+  const displayCompare = activeVariant?.compareAtPrice ?? product.compareAtPriceRange?.minVariantPrice;
+  const stock = activeVariant?.quantityAvailable;
 
-      <ScrollView
-        style={{ flex: 1, backgroundColor: theme.colors.background }}
-        contentContainerStyle={{ paddingBottom: 120 }}
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Condensed header, fades in as the gallery scrolls past */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.stickyHeader,
+          headerStyle,
+          {
+            height: insets.top + theme.layout.headerHeight,
+            backgroundColor: theme.colors.background,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
+      >
+        <View style={{ paddingTop: insets.top, flex: 1, justifyContent: 'center', paddingHorizontal: 64 }}>
+          <Text variant="h3" align="center" numberOfLines={1}>
+            {product.title}
+          </Text>
+        </View>
+      </Animated.View>
+
+      {/* Floating controls, always tappable over the image */}
+      <View style={[styles.floatingControls, { top: insets.top + 6 }]}>
+        <CircleButton icon="chevron-back" label="Go back" onPress={() => router.back()} />
+        <View style={{ flexDirection: 'row', gap: theme.space.sm }}>
+          <Animated.View style={heartStyle}>
+            <CircleButton
+              icon={isWishlisted ? 'heart' : 'heart-outline'}
+              tint={isWishlisted ? theme.colors.accent : undefined}
+              label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              onPress={() => {
+                heartScale.value = withSequence(
+                  withTiming(1.3, { duration: 130 }),
+                  withSpring(1, theme.motion.spring),
+                );
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                toggleWishlist(product);
+              }}
+            />
+          </Animated.View>
+          <CircleButton
+            icon="bag-handle-outline"
+            label="View bag"
+            badge={cartCount}
+            onPress={() => router.push('/cart')}
+          />
+        </View>
+      </View>
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: 130 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Gallery */}
-        <View style={{ width, height: width, backgroundColor: theme.colors.surface }}>
+        {/* Parallax gallery */}
+        <Animated.View style={[{ width, height: IMAGE_HEIGHT, backgroundColor: theme.colors.surface }, galleryStyle]}>
           <ScrollView
             horizontal
             pagingEnabled
@@ -119,22 +209,20 @@ export default function ProductScreen() {
                 contentFit="cover"
                 transition={200}
                 cachePolicy="memory-disk"
-                style={{ width, height: width }}
+                style={{ width, height: IMAGE_HEIGHT }}
                 accessibilityIgnoresInvertColors
               />
             ))}
           </ScrollView>
 
+          <LinearGradient
+            colors={['rgba(0,0,0,0.28)', 'transparent']}
+            style={[StyleSheet.absoluteFill, { height: 110 }]}
+            pointerEvents="none"
+          />
+
           {gallery.length > 1 && (
-            <View
-              style={{
-                position: 'absolute',
-                bottom: theme.space.base,
-                alignSelf: 'center',
-                flexDirection: 'row',
-                gap: 6,
-              }}
-            >
+            <View style={styles.dots}>
               {gallery.map((_, i) => (
                 <View
                   key={i}
@@ -142,16 +230,25 @@ export default function ProductScreen() {
                     width: i === galleryIndex ? 18 : 6,
                     height: 6,
                     borderRadius: 3,
-                    backgroundColor:
-                      i === galleryIndex ? theme.colors.primary : theme.colors.borderStrong,
+                    backgroundColor: i === galleryIndex ? '#FFFFFF' : 'rgba(255,255,255,0.5)',
                   }}
                 />
               ))}
             </View>
           )}
-        </View>
+        </Animated.View>
 
-        <View style={{ padding: theme.layout.screenPadding }}>
+        {/* Body sheet, overlapping the image */}
+        <View
+          style={{
+            backgroundColor: theme.colors.background,
+            borderTopLeftRadius: theme.radius.xxl,
+            borderTopRightRadius: theme.radius.xxl,
+            marginTop: -theme.space.xl,
+            paddingTop: theme.space.lg,
+            paddingHorizontal: theme.layout.screenPadding,
+          }}
+        >
           {product.vendor ? (
             <Text variant="overline" tone="tertiary">
               {product.vendor.toUpperCase()}
@@ -162,24 +259,26 @@ export default function ProductScreen() {
             {product.title}
           </Text>
 
-          <View style={{ marginTop: theme.space.md }}>
-            <Price
-              price={activeVariant?.price ?? product.priceRange.minVariantPrice}
-              compareAt={activeVariant?.compareAtPrice ?? product.compareAtPriceRange?.minVariantPrice}
-              size="lg"
-            />
+          <View style={{ marginTop: theme.space.md, flexDirection: 'row', alignItems: 'center' }}>
+            <Price price={displayPrice} compareAt={displayCompare} size="lg" />
           </View>
 
-          {/* Stock urgency — only when the number is real and low. */}
-          {activeVariant?.quantityAvailable != null &&
-          activeVariant.quantityAvailable > 0 &&
-          activeVariant.quantityAvailable <= 5 ? (
-            <Text variant="caption" style={{ color: theme.colors.accent, marginTop: theme.space.sm }}>
-              Only {activeVariant.quantityAvailable} left
-            </Text>
+          {/* Stock urgency, only when the number is real and low */}
+          {stock != null && stock > 0 && stock <= 5 ? (
+            <View
+              style={[
+                styles.urgency,
+                { backgroundColor: theme.colors.accentSubtle, borderRadius: theme.radius.sm, marginTop: theme.space.md },
+              ]}
+            >
+              <Ionicons name="flame" size={13} color={theme.colors.accent} />
+              <Text variant="caption" style={{ color: theme.colors.accent, marginLeft: 5 }}>
+                Only {stock} left in stock
+              </Text>
+            </View>
           ) : null}
 
-          {/* Variant options */}
+          {/* Variants */}
           {product.variants.length > 1 &&
             product.options.map((option) => (
               <View key={option.id} style={{ marginTop: theme.space.xl }}>
@@ -194,18 +293,17 @@ export default function ProductScreen() {
                         key={value.id}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: isActive }}
-                        onPress={() =>
-                          setSelected((prev) => ({ ...prev, [option.name]: value.name }))
-                        }
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setSelected((prev) => ({ ...prev, [option.name]: value.name }));
+                        }}
                         style={{
                           paddingHorizontal: theme.space.base,
                           paddingVertical: theme.space.md,
                           borderRadius: theme.radius.md,
                           borderWidth: 1.5,
                           borderColor: isActive ? theme.colors.primary : theme.colors.border,
-                          backgroundColor: isActive
-                            ? theme.colors.primarySubtle
-                            : theme.colors.background,
+                          backgroundColor: isActive ? theme.colors.primarySubtle : theme.colors.background,
                         }}
                       >
                         <Text
@@ -221,16 +319,17 @@ export default function ProductScreen() {
               </View>
             ))}
 
-          {/* Trust row — COD is the single biggest conversion lever in this market. */}
+          {/* Trust row */}
           <View
-            style={{
-              flexDirection: 'row',
-              marginTop: theme.space.xl,
-              paddingVertical: theme.space.base,
-              borderTopWidth: 1,
-              borderBottomWidth: 1,
-              borderColor: theme.colors.border,
-            }}
+            style={[
+              styles.trustRow,
+              {
+                marginTop: theme.space.xl,
+                paddingVertical: theme.space.base,
+                backgroundColor: theme.colors.surface,
+                borderRadius: theme.radius.lg,
+              },
+            ]}
           >
             {[
               { icon: 'cash-outline' as const, label: 'Cash on\ndelivery' },
@@ -238,7 +337,7 @@ export default function ProductScreen() {
               { icon: 'car-outline' as const, label: 'Ships in\n2–4 days' },
             ].map((item) => (
               <View key={item.label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <Ionicons name={item.icon} size={20} color={theme.colors.primary} />
+                <Ionicons name={item.icon} size={19} color={theme.colors.primary} />
                 <Text variant="caption" tone="secondary" align="center">
                   {item.label}
                 </Text>
@@ -246,44 +345,68 @@ export default function ProductScreen() {
             ))}
           </View>
 
+          {/* Description */}
           {product.description ? (
             <View style={{ marginTop: theme.space.xl }}>
               <Text variant="h3" style={{ marginBottom: theme.space.md }}>
                 Description
               </Text>
-              <Text variant="body" tone="secondary">
+              <Text variant="body" tone="secondary" numberOfLines={descExpanded ? undefined : 5}>
                 {product.description}
               </Text>
+              {product.description.length > 220 && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setDescExpanded((v) => !v)}
+                  hitSlop={8}
+                  style={{ marginTop: theme.space.sm }}
+                >
+                  <Text variant="caption" style={{ color: theme.colors.primary }}>
+                    {descExpanded ? 'Show less' : 'Read more'}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           ) : null}
         </View>
 
         {/* Recommendations */}
         {recommendations && recommendations.length > 0 && (
-          <View style={{ marginTop: theme.space.lg }}>
-            <Text
-              variant="h2"
-              style={{ paddingHorizontal: theme.layout.screenPadding, marginBottom: theme.space.base }}
+          <View style={{ marginTop: theme.space.xxl }}>
+            <View
+              style={{
+                paddingHorizontal: theme.layout.screenPadding,
+                marginBottom: theme.space.base,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
             >
-              You might also like
-            </Text>
+              <View
+                style={{
+                  width: 3,
+                  height: 18,
+                  borderRadius: 2,
+                  backgroundColor: theme.colors.accent,
+                  marginRight: theme.space.sm,
+                }}
+              />
+              <Text variant="h2">You might also like</Text>
+            </View>
+
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{
-                paddingHorizontal: theme.layout.screenPadding,
-                gap: theme.space.md,
-              }}
+              contentContainerStyle={{ paddingHorizontal: theme.layout.screenPadding, gap: theme.space.md }}
             >
               {recommendations.slice(0, 8).map((p) => (
-                <ProductCard key={p.id} product={p} width={156} />
+                <ProductCard key={p.id} product={p} width={156} compact />
               ))}
             </ScrollView>
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
-      {/* Sticky add-to-bag */}
+      {/* Sticky add-to-bag with live price */}
       <View
         style={{
           position: 'absolute',
@@ -293,36 +416,29 @@ export default function ProductScreen() {
           paddingHorizontal: theme.layout.screenPadding,
           paddingTop: theme.space.md,
           paddingBottom: insets.bottom + theme.space.md,
-          backgroundColor: theme.colors.background,
-          borderTopWidth: 1,
+          backgroundColor: theme.colors.surfaceElevated,
+          borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: theme.colors.border,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: theme.space.md,
+          gap: theme.space.base,
+          ...theme.elevation(3),
         }}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View bag"
-          onPress={() => router.push('/cart')}
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: theme.radius.md,
-            borderWidth: 1.5,
-            borderColor: theme.colors.border,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Ionicons name="bag-handle-outline" size={22} color={theme.colors.textPrimary} />
-        </Pressable>
+        <View>
+          <Text variant="caption" tone="tertiary">
+            {needsSelection ? 'From' : 'Total'}
+          </Text>
+          <Text variant="price" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatMoney(displayPrice)}
+          </Text>
+        </View>
 
         <View style={{ flex: 1 }}>
           {added ? (
             <Animated.View entering={FadeIn.duration(150)}>
               <Button
-                label="Added to bag"
+                label="View bag"
                 variant="secondary"
                 size="lg"
                 fullWidth
@@ -333,20 +449,112 @@ export default function ProductScreen() {
             </Animated.View>
           ) : (
             <Button
-              label={
-                soldOut ? 'Sold out' : needsSelection ? 'Select options' : 'Add to bag'
-              }
+              label={soldOut ? 'Sold out' : needsSelection ? 'Select options' : 'Add to bag'}
               variant="accent"
               size="lg"
               fullWidth
               loading={isMutating}
               disabled={soldOut || needsSelection}
-              haptic="medium"
+              haptic={false}
               onPress={handleAdd}
             />
           )}
         </View>
       </View>
-    </>
+    </View>
   );
 }
+
+function CircleButton({
+  icon,
+  label,
+  onPress,
+  badge,
+  tint,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  badge?: number;
+  tint?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={{
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? 'rgba(19,27,43,0.9)' : 'rgba(255,255,255,0.94)',
+        ...theme.elevation(1),
+      }}
+    >
+      <Ionicons name={icon} size={19} color={tint ?? theme.colors.textPrimary} />
+      {badge && badge > 0 ? (
+        <View
+          style={[
+            styles.badge,
+            { backgroundColor: theme.colors.accent, borderColor: theme.colors.background },
+          ]}
+        >
+          <Text variant="overline" style={{ color: theme.colors.onAccent, fontSize: 9 }}>
+            {badge > 9 ? '9+' : badge}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  stickyHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  floatingControls: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dots: {
+    position: 'absolute',
+    bottom: 36,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 5,
+  },
+  urgency: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  trustRow: { flexDirection: 'row' },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+});

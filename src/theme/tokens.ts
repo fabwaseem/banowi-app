@@ -206,6 +206,28 @@ export const layout = {
   touchTarget: 44,
 } as const;
 
+/**
+ * Gradients, as tuples for expo-linear-gradient.
+ *
+ * Used sparingly and only where they do work: scrims that guarantee text
+ * contrast over unpredictable product photography, and the two hero surfaces.
+ * A gradient on every card is how an app starts looking like a 2014 template.
+ */
+export const gradients = {
+  /** Bottom-up scrim so white text stays legible over any product image. */
+  imageScrim: ['transparent', 'rgba(11,18,32,0.00)', 'rgba(11,18,32,0.72)'] as const,
+  /** Brand gradient for the hero and primary promotional surfaces. */
+  brand: ['#1090D9', '#0A6FA8', '#003159'] as const,
+  /** Warm gradient for offer/urgency surfaces. */
+  offer: ['#FF8A5C', '#FF6A3D', '#E5552A'] as const,
+  /** Neutral shimmer base for loading states over dark hero areas. */
+  night: ['#12203A', '#0B1220'] as const,
+} as const;
+
+export const gradientLocations = {
+  imageScrim: [0, 0.45, 1] as const,
+};
+
 export type ThemeColors = typeof lightColors;
 
 export const themes = {
@@ -222,6 +244,8 @@ export const shared = {
   layout,
   fontFamily,
   brand,
+  gradients,
+  gradientLocations,
 };
 
 export type Theme = {

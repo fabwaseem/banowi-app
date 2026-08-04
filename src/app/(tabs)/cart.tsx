@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/ErrorState';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCart } from '@/store/cart';
 import { useCheckout } from '@/lib/checkout';
+import { FreeShippingBar } from '@/components/commerce/FreeShippingBar';
 import { formatMoney } from '@/lib/format';
 import type { CartLine } from '@/lib/shopify/types';
 
@@ -119,13 +120,24 @@ export default function CartScreen() {
           backgroundColor: theme.colors.surfaceElevated,
         }}
       >
+        <FreeShippingBar subtotal={cart?.cost.subtotalAmount} />
+
         {appliedDiscounts.map((d) => (
           <View
             key={d.code}
-            style={{ flexDirection: 'row', alignItems: 'center', marginBottom: theme.space.sm }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              alignSelf: 'flex-start',
+              marginBottom: theme.space.sm,
+              paddingHorizontal: theme.space.sm,
+              paddingVertical: 4,
+              borderRadius: theme.radius.sm,
+              backgroundColor: theme.colors.successSubtle,
+            }}
           >
-            <Ionicons name="pricetag" size={14} color={theme.colors.success} />
-            <Text variant="caption" style={{ marginLeft: 6, color: theme.colors.success }}>
+            <Ionicons name="pricetag" size={12} color={theme.colors.success} />
+            <Text variant="caption" style={{ marginLeft: 5, color: theme.colors.success }}>
               {d.code} applied
             </Text>
           </View>

@@ -1,25 +1,31 @@
-import { ScrollView, View, RefreshControl, Pressable, StyleSheet } from 'react-native';
+import { useCallback, useState } from 'react';
+import { View, Pressable, RefreshControl, useWindowDimensions, StyleSheet } from 'react-native';
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  interpolate,
+  Extrapolation,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
-import { Link, useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, useCallback } from 'react';
 
 import { Text } from '@/components/ui/Text';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ProductRail } from '@/components/commerce/ProductRail';
+import { HeroCarousel } from '@/components/commerce/HeroCarousel';
+import { CategoryTile } from '@/components/commerce/CategoryTile';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useCollections } from '@/lib/shopify/hooks';
 import { useWelcomeDiscount } from '@/lib/promotions';
 import { isConfigured } from '@/lib/shopify/client';
+import { useCart, selectCartCount } from '@/store/cart';
 
-/**
- * Rails shown first, in this order, when the store has these collections.
- * Handles verified against the live store — note it is `tech-electronics`,
- * not `electronics`.
- */
+/** Rails shown first, in this order. Handles verified against the live store. */
 const PRIORITY_HANDLES = [
   'best-sellers',
   'trending',
@@ -29,15 +35,36 @@ const PRIORITY_HANDLES = [
   'tech-electronics',
 ];
 
+const HEADER_FADE_DISTANCE = 90;
+
 export default function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
 
+  const scrollY = useSharedValue(0);
   const { data: collections, isLoading, isError, error, refetch } = useCollections();
   const welcome = useWelcomeDiscount();
+  const cartCount = useCart(selectCartCount);
+
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  /** Solid bar fades in as the large title scrolls away. */
+  const stickyBarStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [40, HEADER_FADE_DISTANCE], [0, 1], Extrapolation.CLAMP),
+  }));
+
+  const largeTitleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, HEADER_FADE_DISTANCE], [1, 0], Extrapolation.CLAMP),
+    transform: [
+      { translateY: interpolate(scrollY.value, [0, HEADER_FADE_DISTANCE], [0, -12], Extrapolation.CLAMP) },
+    ],
+  }));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -47,12 +74,8 @@ export default function HomeScreen() {
 
   if (!isConfigured) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', paddingTop: insets.top }}>
-        <ErrorState
-          title="Shopify isn't configured"
-          error={new Error('missing env')}
-          onRetry={undefined}
-        />
+      <View style={{ flex: 1, justifyContent: 'center', paddingTop: insets.top, backgroundColor: theme.colors.background }}>
+        <ErrorState title="Shopify isn't configured" error={new Error('missing env')} />
         <Text variant="caption" tone="secondary" align="center" style={{ paddingHorizontal: 32 }}>
           Copy .env.example to .env and add your Storefront API domain and token.
         </Text>
@@ -60,7 +83,6 @@ export default function HomeScreen() {
     );
   }
 
-  // Order the rails: priority handles first, then whatever else the store has.
   const handles = collections
     ? [
         ...PRIORITY_HANDLES.filter((h) => collections.some((c) => c.handle === h)),
@@ -68,162 +90,268 @@ export default function HomeScreen() {
       ].slice(0, 8)
     : [];
 
+  const tileSize = (width - theme.layout.screenPadding * 2 - theme.space.md * 3) / 4;
+
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.colors.background }}
-      contentContainerStyle={{ paddingTop: insets.top + theme.space.sm, paddingBottom: theme.space.xxl }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={theme.colors.primary}
-          colors={[theme.colors.primary]}
-        />
-      }
-    >
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: theme.layout.screenPadding,
-          marginBottom: theme.space.lg,
-        }}
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      {/* Sticky condensed bar, revealed on scroll */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.stickyBar,
+          stickyBarStyle,
+          {
+            height: insets.top + theme.layout.headerHeight,
+            backgroundColor: theme.colors.background,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
       >
-        <View>
-          <Text variant="overline" tone="tertiary">
-            WELCOME TO
-          </Text>
-          <Text variant="display" style={{ marginTop: 2 }}>
+        <View style={{ paddingTop: insets.top, flex: 1, justifyContent: 'center' }}>
+          <Text variant="h3" align="center">
             Banowi
           </Text>
         </View>
+      </Animated.View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search products"
-          onPress={() => router.push('/search')}
-          hitSlop={8}
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: theme.radius.pill,
-            backgroundColor: theme.colors.surface,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Ionicons name="search" size={20} color={theme.colors.textPrimary} />
-        </Pressable>
-      </View>
-
-      {/* App-exclusive welcome offer */}
-      {welcome.isEligible && (
-        <View
-          style={{
-            marginHorizontal: theme.layout.screenPadding,
-            marginBottom: theme.space.xl,
-            padding: theme.space.base,
-            borderRadius: theme.radius.lg,
-            backgroundColor: theme.colors.accentSubtle,
-            borderWidth: 1,
-            borderColor: theme.colors.accent,
-            flexDirection: 'row',
-            alignItems: 'center',
-          }}
-        >
-          <View
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: theme.radius.pill,
-              backgroundColor: theme.colors.accent,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginRight: theme.space.md,
-            }}
-          >
-            <Ionicons name="gift" size={19} color={theme.colors.onAccent} />
-          </View>
-
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: insets.top + theme.space.sm, paddingBottom: theme.space.xxl }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+            progressViewOffset={insets.top}
+          />
+        }
+      >
+        {/* Header */}
+        <Animated.View style={[styles.header, largeTitleStyle, { paddingHorizontal: theme.layout.screenPadding }]}>
           <View style={{ flex: 1 }}>
-            <Text variant="bodyMedium" style={{ color: theme.colors.accent }}>
-              App exclusive
+            <Text variant="overline" tone="tertiary">
+              WELCOME TO
             </Text>
-            <Text variant="caption" tone="secondary" style={{ marginTop: 2 }}>
-              {welcome.label} — applied automatically at checkout.
+            <Text variant="display" style={{ marginTop: 2 }}>
+              Banowi
             </Text>
           </View>
-        </View>
-      )}
 
-      {/* Categories */}
-      {isError ? (
-        <ErrorState error={error} onRetry={() => void refetch()} />
-      ) : (
-        <>
-          <Text
-            variant="h2"
-            style={{ paddingHorizontal: theme.layout.screenPadding, marginBottom: theme.space.base }}
+          <View style={{ flexDirection: 'row', gap: theme.space.sm }}>
+            <IconButton
+              icon="search"
+              label="Search products"
+              onPress={() => router.push('/search')}
+            />
+            <IconButton
+              icon="bag-handle-outline"
+              label="View bag"
+              badge={cartCount}
+              onPress={() => router.push('/cart')}
+            />
+          </View>
+        </Animated.View>
+
+        {/* App-exclusive welcome offer */}
+        {welcome.isEligible && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`App exclusive: ${welcome.label}`}
+            onPress={() => router.push('/search')}
+            style={{ marginHorizontal: theme.layout.screenPadding, marginBottom: theme.space.xl }}
           >
-            Shop by category
-          </Text>
+            <LinearGradient
+              colors={theme.gradients.offer}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                borderRadius: theme.radius.lg,
+                padding: theme.space.base,
+                flexDirection: 'row',
+                alignItems: 'center',
+                ...theme.elevation(2),
+              }}
+            >
+              <View style={styles.giftCircle}>
+                <Ionicons name="gift" size={20} color="#FFFFFF" />
+              </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-              paddingHorizontal: theme.layout.screenPadding,
-              gap: theme.space.md,
-            }}
-            style={{ marginBottom: theme.space.xxl }}
-          >
-            {isLoading
-              ? [0, 1, 2].map((i) => (
-                  <Skeleton key={i} width={150} height={100} radius={theme.radius.lg} />
-                ))
-              : collections?.map((c) => (
-                  <Link key={c.id} href={`/collection/${c.handle}`} asChild>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={c.title}
-                      style={{
-                        width: 150,
-                        height: 100,
-                        borderRadius: theme.radius.lg,
-                        overflow: 'hidden',
-                        backgroundColor: theme.colors.navy,
-                        justifyContent: 'flex-end',
-                      }}
-                    >
-                      {c.image?.url ? (
-                        <Image
-                          source={c.image.url}
-                          contentFit="cover"
-                          transition={180}
-                          cachePolicy="memory-disk"
-                          style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}
-                        />
-                      ) : null}
-                      <Text
-                        variant="bodyMedium"
-                        numberOfLines={2}
-                        style={{ color: '#FFFFFF', padding: theme.space.md }}
-                      >
-                        {c.title}
-                      </Text>
-                    </Pressable>
-                  </Link>
-                ))}
-          </ScrollView>
+              <View style={{ flex: 1, marginLeft: theme.space.md }}>
+                <Text variant="bodyMedium" style={{ color: '#FFFFFF' }}>
+                  App exclusive
+                </Text>
+                <Text variant="caption" style={{ color: 'rgba(255,255,255,0.9)', marginTop: 2 }}>
+                  {welcome.label} — applied automatically.
+                </Text>
+              </View>
 
-          {handles.map((handle) => (
-            <ProductRail key={handle} handle={handle} />
-          ))}
-        </>
-      )}
-    </ScrollView>
+              <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+            </LinearGradient>
+          </Pressable>
+        )}
+
+        {isError ? (
+          <ErrorState error={error} onRetry={() => void refetch()} />
+        ) : (
+          <>
+            <HeroCarousel collections={collections} isLoading={isLoading} />
+
+            {/* Categories */}
+            <SectionHeader title="Shop by category" />
+            <View style={[styles.tileGrid, { paddingHorizontal: theme.layout.screenPadding, gap: theme.space.md }]}>
+              {isLoading
+                ? Array.from({ length: 8 }).map((_, i) => (
+                    <View key={i} style={{ width: tileSize }}>
+                      <Skeleton width={tileSize} height={tileSize} radius={theme.radius.xl} />
+                      <Skeleton width={tileSize * 0.8} height={10} style={{ marginTop: 8 }} />
+                    </View>
+                  ))
+                : collections
+                    ?.slice(0, 8)
+                    .map((c) => <CategoryTile key={c.id} collection={c} size={tileSize} />)}
+            </View>
+
+            {/* Trust strip — COD is the biggest conversion lever in this market. */}
+            <View
+              style={[
+                styles.trustStrip,
+                {
+                  marginHorizontal: theme.layout.screenPadding,
+                  marginTop: theme.space.xxl,
+                  marginBottom: theme.space.xxl,
+                  backgroundColor: theme.colors.surface,
+                  borderRadius: theme.radius.lg,
+                  paddingVertical: theme.space.base,
+                },
+              ]}
+            >
+              {[
+                { icon: 'cash-outline' as const, label: 'Cash on\ndelivery' },
+                { icon: 'refresh-outline' as const, label: '7-day\nreturns' },
+                { icon: 'car-outline' as const, label: 'Ships in\n2–4 days' },
+                { icon: 'shield-checkmark-outline' as const, label: 'Verified\nsellers' },
+              ].map((item) => (
+                <View key={item.label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+                  <Ionicons name={item.icon} size={19} color={theme.colors.primary} />
+                  <Text variant="caption" tone="secondary" align="center">
+                    {item.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {handles.map((handle) => (
+              <ProductRail key={handle} handle={handle} />
+            ))}
+          </>
+        )}
+      </Animated.ScrollView>
+    </View>
   );
 }
+
+function SectionHeader({ title }: { title: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        paddingHorizontal: theme.layout.screenPadding,
+        marginBottom: theme.space.base,
+        flexDirection: 'row',
+        alignItems: 'center',
+      }}
+    >
+      <View
+        style={{
+          width: 3,
+          height: 18,
+          borderRadius: 2,
+          backgroundColor: theme.colors.accent,
+          marginRight: theme.space.sm,
+        }}
+      />
+      <Text variant="h2">{title}</Text>
+    </View>
+  );
+}
+
+function IconButton({
+  icon,
+  label,
+  onPress,
+  badge,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  badge?: number;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={{
+        width: 42,
+        height: 42,
+        borderRadius: theme.radius.pill,
+        backgroundColor: theme.colors.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={icon} size={20} color={theme.colors.textPrimary} />
+      {badge && badge > 0 ? (
+        <View
+          style={[
+            styles.badge,
+            { backgroundColor: theme.colors.accent, borderColor: theme.colors.background },
+          ]}
+        >
+          <Text variant="overline" style={{ color: theme.colors.onAccent, fontSize: 9 }}>
+            {badge > 9 ? '9+' : badge}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  stickyBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  header: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 20 },
+  giftCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  trustStrip: { flexDirection: 'row' },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+});

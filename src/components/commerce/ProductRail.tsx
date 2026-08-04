@@ -61,19 +61,39 @@ export function ProductRail({ handle, title }: Props) {
           marginBottom: theme.space.base,
         }}
       >
-        <Text variant="h2">{title ?? data.collection.title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+          <View
+            style={{
+              width: 3,
+              height: 18,
+              borderRadius: 2,
+              backgroundColor: theme.colors.accent,
+              marginRight: theme.space.sm,
+            }}
+          />
+          <Text variant="h2" numberOfLines={1}>
+            {title ?? data.collection.title}
+          </Text>
+        </View>
 
         <Link href={`/collection/${handle}`} asChild>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`See all in ${data.collection.title}`}
             hitSlop={8}
-            style={{ flexDirection: 'row', alignItems: 'center' }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: theme.space.md,
+              paddingVertical: 5,
+              borderRadius: theme.radius.pill,
+              backgroundColor: theme.colors.primarySubtle,
+            }}
           >
             <Text variant="caption" style={{ color: theme.colors.primary }}>
               See all
             </Text>
-            <Ionicons name="chevron-forward" size={14} color={theme.colors.primary} />
+            <Ionicons name="chevron-forward" size={13} color={theme.colors.primary} />
           </Pressable>
         </Link>
       </View>

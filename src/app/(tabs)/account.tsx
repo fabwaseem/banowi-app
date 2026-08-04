@@ -3,11 +3,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useThemePreference, type ThemePreference } from '@/theme/ThemeProvider';
 import { useWelcomeDiscount } from '@/lib/promotions';
+import { useWishlist, selectWishlistCount } from '@/store/wishlist';
 
 const STORE_URL = 'https://banowi.com';
 const WHATSAPP_NUMBER = process.env.EXPO_PUBLIC_SUPPORT_WHATSAPP ?? '';
@@ -24,7 +26,9 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const preference = useThemePreference((s) => s.preference);
   const setPreference = useThemePreference((s) => s.setPreference);
+  const router = useRouter();
   const welcome = useWelcomeDiscount();
+  const wishlistCount = useWishlist(selectWishlistCount);
 
   const openWhatsApp = async () => {
     if (!WHATSAPP_NUMBER) return;
@@ -88,6 +92,14 @@ export default function AccountScreen() {
             );
           })}
         </View>
+      </Section>
+
+      <Section title="Shopping">
+        <Row
+          icon="heart-outline"
+          label={wishlistCount > 0 ? `Saved items (${wishlistCount})` : 'Saved items'}
+          onPress={() => router.push('/wishlist')}
+        />
       </Section>
 
       <Section title="Help">
