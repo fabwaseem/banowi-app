@@ -20,7 +20,14 @@ jobs:
   typecheck:
     name: Typecheck
     steps:
-      - run: npx tsc --noEmit
+      # Both of these are required. A custom-steps job starts with an empty
+      # workspace — without them `npx tsc` finds no local TypeScript and npm
+      # silently installs `tsc@2.0.4` from the registry, an unrelated
+      # deprecated package that is not the compiler, then exits non-zero.
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Run type checker
+        run: npm run typecheck
 
   fingerprint:
     name: Fingerprint
