@@ -349,7 +349,9 @@ export const CART_LINES_REMOVE = /* GraphQL */ `
 `;
 
 export const CART_DISCOUNT_CODES_UPDATE = /* GraphQL */ `
-  mutation CartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]) {
+  # discountCodes is [String!]! — non-null list. A nullable [String!] here is
+  # rejected by the schema at request time, not at build time.
+  mutation CartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!) {
     cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {
       cart {
         ...CartParts

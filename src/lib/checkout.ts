@@ -18,6 +18,7 @@ import type { CheckoutCompletedEvent, CheckoutException } from '@shopify/checkou
 
 import { useCart } from '@/store/cart';
 import { storage, StorageKeys } from '@/lib/storage';
+import { WELCOME_DISCOUNT_CODE } from '@/lib/promotions';
 
 type Handlers = {
   onCompleted?: (event: CheckoutCompletedEvent) => void;
@@ -49,11 +50,21 @@ export function useCheckout(handlers: Handlers = {}) {
     // The kit types `addEventListener` with a union callback, so the event
     // parameter has to be annotated per event rather than inferred.
     const completed = sheet.addEventListener('completed', (event: CheckoutCompletedEvent) => {
+      // Burn the welcome offer only if this order actually used it. Marking it
+      // spent unconditionally meant a shopper whose cart never received the
+      // code — or who was already ineligible — silently lost the offer on their
+      // first order. Read before reset(), which clears the cart.
+      const claimed =
+        useCart
+          .getState()
+          .cart?.discountCodes.some((d) => d.code === WELCOME_DISCOUNT_CODE && d.applicable) ??
+        false;
+
       // The cart is spent the moment an order is placed; reusing its ID would
       // 404 on the next add-to-bag.
       reset();
-      // The app-exclusive welcome discount is one-shot per install.
-      storage.set(StorageKeys.welcomeDiscountUsed, true);
+
+      if (claimed) storage.set(StorageKeys.welcomeDiscountUsed, true);
       handlersRef.current.onCompleted?.(event);
     });
 

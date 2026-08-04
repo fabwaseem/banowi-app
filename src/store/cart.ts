@@ -54,6 +54,38 @@ function message(err: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+/**
+ * Make sure an eligible shopper's welcome code is actually on the cart.
+ *
+ * Discount codes can only be passed to `cartCreate`. Adding a line to an
+ * existing cart does not touch them, so a cart created before the promotion
+ * existed — or before this code shipped — never receives it and silently
+ * charges full price. The bag is persisted across restarts and updates, so
+ * that stale cart can outlive several releases.
+ *
+ * Runs on add and on refresh, and is a no-op once the code is present. Shopify
+ * keeps a rejected code in `discountCodes` with `applicable: false`, so an
+ * ineligible shopper is not re-asked on every call.
+ *
+ * Never throws: failing to attach a promotion must not block adding to the bag.
+ */
+async function withWelcomeDiscount(cart: Cart): Promise<Cart> {
+  const wanted = initialDiscountCodes();
+  if (wanted.length === 0) return cart;
+
+  const existing = cart.discountCodes.map((d) => d.code);
+  if (wanted.every((code) => existing.includes(code))) return cart;
+
+  try {
+    return await api.applyDiscountCodes({
+      cartId: cart.id,
+      codes: Array.from(new Set([...existing, ...wanted])),
+    });
+  } catch {
+    return cart;
+  }
+}
+
 export const useCart = create<CartState>()(
   persist(
     (set, get) => ({
@@ -109,7 +141,7 @@ export const useCart = create<CartState>()(
                 quantity,
                 discountCodes: initialDiscountCodes(),
               });
-          settle({ cart, cartId: cart.id });
+          settle({ cart: await withWelcomeDiscount(cart), cartId: cart.id });
         } catch (err) {
           // A cart that expired server-side surfaces here; start a fresh one
           // rather than trapping the user in a bag they can't add to.
@@ -209,7 +241,8 @@ export const useCart = create<CartState>()(
           const cart = await api.fetchCart(cartId);
           // null means Shopify expired or already completed this cart.
           if (!cart) return get().reset();
-          set({ cart });
+          // Repairs carts that predate the promotion — see withWelcomeDiscount.
+          set({ cart: await withWelcomeDiscount(cart) });
         } catch {
           // A failed background refresh keeps the cached cart. The user still
           // sees their bag; checkout will surface any real problem.
