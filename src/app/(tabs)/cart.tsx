@@ -1,10 +1,16 @@
 import { useEffect } from 'react';
-import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, ScrollView, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/Text';
 import { Price } from '@/components/ui/Price';
@@ -203,105 +209,122 @@ function CartLineRow({ line }: { line: CartLine }) {
     .map((o) => o.value)
     .join(' · ');
 
+  /**
+   * Dimming while a quantity change is in flight.
+   *
+   * This lives on an inner view deliberately. Reanimated's layout animations
+   * (`layout`, `exiting`) animate opacity themselves, so an opacity style on
+   * the same component fights them — that is the warning "Property 'opacity' of
+   * AnimatedComponent(View) may be overwritten by a layout animation". Outer
+   * view owns the layout animation, inner view owns opacity.
+   */
+  const pendingStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(pending ? 0.55 : 1, { duration: theme.motion.fast }),
+  }));
+
   return (
-    <Animated.View
-      layout={LinearTransition.springify()}
-      exiting={FadeOut.duration(150)}
-      style={{
-        flexDirection: 'row',
-        paddingVertical: theme.space.base,
-        borderBottomWidth: 1,
-        borderBottomColor: theme.colors.border,
-        opacity: pending ? 0.55 : 1,
-      }}
-    >
-      <Image
-        source={line.merchandise.image?.url}
-        contentFit="cover"
-        transition={150}
-        cachePolicy="memory-disk"
-        style={{
-          width: 84,
-          height: 84,
-          borderRadius: theme.radius.md,
-          backgroundColor: theme.colors.surface,
-        }}
-      />
-
-      <View style={{ flex: 1, marginLeft: theme.space.md, justifyContent: 'space-between' }}>
-        <View>
-          <Text variant="callout" numberOfLines={2}>
-            {line.merchandise.product.title}
-          </Text>
-          {variantLabel ? (
-            <Text variant="caption" tone="tertiary" style={{ marginTop: 2 }}>
-              {variantLabel}
-            </Text>
-          ) : null}
-          <View style={{ marginTop: theme.space.sm }}>
-            <Price
-              price={line.cost.amountPerQuantity}
-              compareAt={line.cost.compareAtAmountPerQuantity}
-              size="sm"
-              showDiscountBadge={false}
-            />
-          </View>
-        </View>
-
-        <View
+    <Animated.View layout={LinearTransition.springify()} exiting={FadeOut.duration(150)}>
+      <Animated.View
+        style={[styles.row, { borderBottomColor: theme.colors.border }, pendingStyle]}
+      >
+        <Image
+          source={line.merchandise.image?.url}
+          contentFit="cover"
+          transition={150}
+          cachePolicy="memory-disk"
           style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginTop: theme.space.sm,
+            width: 84,
+            height: 84,
+            borderRadius: theme.radius.md,
+            backgroundColor: theme.colors.surface,
           }}
-        >
+        />
+
+        <View style={{ flex: 1, marginLeft: theme.space.md, justifyContent: 'space-between' }}>
+          <View>
+            <Text variant="callout" numberOfLines={2}>
+              {line.merchandise.product.title}
+            </Text>
+            {variantLabel ? (
+              <Text variant="caption" tone="tertiary" style={{ marginTop: 2 }}>
+                {variantLabel}
+              </Text>
+            ) : null}
+            <View style={{ marginTop: theme.space.sm }}>
+              <Price
+                price={line.cost.amountPerQuantity}
+                compareAt={line.cost.compareAtAmountPerQuantity}
+                size="sm"
+                showDiscountBadge={false}
+              />
+            </View>
+          </View>
+
           <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              borderRadius: theme.radius.md,
+              justifyContent: 'space-between',
+              marginTop: theme.space.sm,
             }}
           >
-            <Stepper
-              icon="remove"
-              label="Decrease quantity"
-              disabled={pending}
-              onPress={() => void setQuantity(line.id, line.quantity - 1)}
-            />
-            <View style={{ minWidth: 34, alignItems: 'center' }}>
-              {pending ? (
-                <ActivityIndicator size="small" color={theme.colors.textTertiary} />
-              ) : (
-                <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
-                  {line.quantity}
-                </Text>
-              )}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radius.md,
+              }}
+            >
+              <Stepper
+                icon="remove"
+                label="Decrease quantity"
+                disabled={pending}
+                onPress={() => void setQuantity(line.id, line.quantity - 1)}
+              />
+              <View style={{ minWidth: 34, alignItems: 'center' }}>
+                {pending ? (
+                  <ActivityIndicator size="small" color={theme.colors.textTertiary} />
+                ) : (
+                  <Text variant="bodyMedium" style={{ fontVariant: ['tabular-nums'] }}>
+                    {line.quantity}
+                  </Text>
+                )}
+              </View>
+              <Stepper
+                icon="add"
+                label="Increase quantity"
+                disabled={pending || !line.merchandise.availableForSale}
+                onPress={() => void setQuantity(line.id, line.quantity + 1)}
+              />
             </View>
-            <Stepper
-              icon="add"
-              label="Increase quantity"
-              disabled={pending || !line.merchandise.availableForSale}
-              onPress={() => void setQuantity(line.id, line.quantity + 1)}
-            />
-          </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${line.merchandise.product.title}`}
-            hitSlop={10}
-            disabled={pending}
-            onPress={() => void removeLine(line.id)}
-          >
-            <Ionicons name="trash-outline" size={18} color={theme.colors.textTertiary} />
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${line.merchandise.product.title}`}
+              hitSlop={10}
+              disabled={pending}
+              onPress={() => void removeLine(line.id)}
+            >
+              <Ionicons name="trash-outline" size={18} color={theme.colors.textTertiary} />
+            </Pressable>
+          </View>
         </View>
-      </View>
+      </Animated.View>
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  // 16 == space.base. Static styles are built at module load, before a theme
+  // exists, so the themed border colour is merged in at the call site.
+  row: {
+    flexDirection: 'row',
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+});
 
 function Stepper({
   icon,
