@@ -1,5 +1,8 @@
 # Banowi — mobile app
 
+Part of the Banowi family: [Banowi AI Commerce Agent](https://github.com/fabwaseem/banowi-business-manager), [Banowi Commerce](https://github.com/fabwaseem/banowi), the [Aura theme](https://github.com/fabwaseem/banowi-aura) and the [mobile app](https://github.com/fabwaseem/banowi-app).
+
+
 Native Android/iOS app for [banowi.com](https://banowi.com), built on Expo +
 the Shopify Storefront API, with checkout handed to Shopify's Checkout Kit.
 
@@ -120,3 +123,11 @@ npm run typecheck
 ```bash
 npx expo export --platform android
 ```
+
+## License
+
+[MIT](LICENSE)
+
+## Author
+
+Built by [Waseem Anjum](https://fabwaseem.com).
